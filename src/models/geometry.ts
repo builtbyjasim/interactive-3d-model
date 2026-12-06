@@ -149,13 +149,68 @@ function animal(p:Parts,variant:string|undefined,seed:number,high:boolean){
 }
 export function animalGeometry(variant:string|undefined,seed:number,high:boolean){const p=new Parts();animal(p,variant,seed,high);return p.finish()}
 
+function pickup(parts:Parts,o:Object3){
+  const {width:w,length:l,height:h,color}=o
+  const tire=h*.175
+  const base='#252924',glass='#586c70'
+  parts.box(0,h*.30,0,l*.94,h*.18,w*.91,base)
+  parts.box(l*.23,h*.49,0,l*.48,h*.23,w*.93,color,'steel')
+  parts.box(l*.14,h*.78,0,l*.29,h*.31,w*.87,glass,'glass')
+  parts.box(l*.14,h*.95,0,l*.32,h*.08,w*.91,color,'steel')
+  parts.box(-l*.23,h*.41,0,l*.47,h*.10,w*.89,'#786c54')
+  for(const side of [-1,1]){
+    parts.box(-l*.23,h*.53,side*w*.45,l*.48,h*.25,w*.09,color,'steel')
+    parts.box(l*.14,h*.65,side*w*.45,l*.29,h*.13,w*.035,color,'steel')
+    parts.box(l*.03,h*.77,side*w*.46,.11,h*.32,.12,color,'steel')
+    parts.box(l*.28,h*.76,side*w*.51,.36,.24,.34,base)
+    parts.box(l*.488,h*.47,side*w*.32,.12,.39,w*.22,'#f2db9e','lit')
+    parts.box(-l*.491,h*.48,side*w*.43,.12,.43,.30,'#9b3b2f','lit')
+    for(const axle of [-1,1]){
+      const x=axle*(o.wheelbase??l*.61)/2
+      const wheel=tilt(Math.PI/2)
+      parts.round(x,tire,side*w*.40,tire,w*.17,'#252622','rough',wheel)
+      parts.round(x,tire,side*w*.49,tire*.57,.12,'#a1a59e','steel',wheel)
+    }
+  }
+  parts.box(l*.49,h*.45,0,.11,h*.16,w*.47,base)
+  parts.box(l*.50,h*.33,0,.2,.22,w*.96,'#454840','steel')
+  parts.box(-l*.48,h*.51,0,.15,h*.20,w*.96,color,'steel')
+  parts.box(-l*.492,h*.35,0,.15,.24,w*.6,'#4e5148')
+}
+
+function crops(parts:Parts,o:Object3,detail:boolean){
+  const {width:w,length:l,color}=o
+  parts.box(0,.035,0,w,.065,l,'#807053','earth')
+  const rows=Math.min(92,Math.max(1,Math.floor(l/(o.rowSpacing??2.5))))
+  const plant=o.crop==='Fodder maize'?1.4:o.crop==='Hybrid Napier'?1.0:.48
+  const colors=[color,new T.Color(color).multiplyScalar(1.14).getStyle(),new T.Color(color).multiplyScalar(.84).getStyle()]
+  for(let row=0;row<rows;row++){
+    const z=-l/2+(row+.5)*l/rows
+    parts.box(0,.10,z,w*.96,.17,Math.min(.75,l/rows*.44),'#675840')
+    const plants=Math.min(65,Math.max(1,Math.floor(w/(detail?2.1:3.6))))
+    for(let index=0;index<plants;index++){
+      const x=(index+.5)*w*.95/plants-w*.475,h=plant*(.82+((row*13+index*7)%11)*.037)
+      parts.box(x,h*.45,z,.15,h*.86,.13,colors[row%3])
+      for(const side of [-1,1])parts.beam([x,h*.36,z],[x+side*.33,h,z+side*.20],.15,colors[(index+row)%3],.09,'rough')
+    }
+    if(o.irrigation==='Drip')parts.box(0,.19,z+.22,w*.95,.026,.026,'#4b6b66')
+  }
+}
 export function architecture(o:Object3, options:{season:Season;curtain:number;detail:boolean;equipment:boolean}){
   const p=new Parts()
   const {width:w,length:l,height:h,color:c,variant}=o
   const metal=o.material.includes('steel')||o.material==='Reflective GI'||o.material==='Aluminium mesh'
   const materialStyle:Style=metal?'steel':o.material==='Glass'?'glass':o.material==='Compacted earth'||o.material==='Dry litter'?'earth':'rough'
   switch(o.kind){
+    case 'vehicle': pickup(p,o);break
+    case 'crop': crops(p,o,options.detail);break
+    case 'corner':
+      p.box(0,h/2,0,w,h,l,c)
+      p.box(0,h*.8,0,w*1.16,.17,l*1.16,'#e9e0ca')
+      break
+    case 'parcel': case 'route': break
     case 'site':
+      if(o.polygon)break
       p.box(0,h/2,0,w,h,l,'#9e9278','earth')
       p.box(0,h-.045,0,w,.09,l,c,'earth')
       break
@@ -170,6 +225,7 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       break
     case 'path':
       p.box(0,h/2,0,w,h,l,c,materialStyle)
+      if(variant==='parking')for(const side of [-1,1])p.box(0,h+.015,side*(l/2-.22),w-.3,.025,.13,'#e9dda8')
       break
     case 'floor':
       p.box(0,variant==='slatted'||variant==='finished'?-h/2:h/2,0,w,h,l,c,materialStyle)
@@ -214,7 +270,12 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
     case 'pen':
     case 'chicken':
       p.box(0,.032,0,w,.06,l,o.kind==='chicken'?'#b99765':'#9a8561','earth')
-      enclosed(p,w,l,h,c)
+      if(variant==='exercise'){
+        fence(p,l,h,w/2,0,0,Math.PI/2,c)
+        for(const side of [-1,1])fence(p,w,h,0,side*l/2,0,0,c)
+        const gateZ=8.65, gateWidth=5
+        for(const [a,b] of [[-l/2,gateZ-gateWidth/2],[gateZ+gateWidth/2,l/2]])if(b>a)fence(p,b-a,h,-w/2,(a+b)/2,0,Math.PI/2,c)
+      }else enclosed(p,w,l,h,c)
       if(options.equipment){
         if(o.kind==='pen'){
           p.box(-w*.2,.18,-l*.29,w*.48,.31,l*.31,'#aa9473')
@@ -236,6 +297,13 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       if(variant==='boundary') for(const s of [-1,1]) p.beam([s*w/2,h*.8,0],[s*(w/2-1.15),.13,0],.09,c)
       break
     case 'gate':
+      if(variant==='drive-through'){
+        for(const side of [-1,1]){
+          p.box(side*w/2,h*.53,0,.35,h*1.06,.35,c,'steel')
+          fence(p,w/2-.4,h*.89,side*w/2,side*(w/4-.20),0,Math.PI/2,c,true)
+        }
+        break
+      }
       fence(p,w,h,0,0,0,0,c,true)
       p.beam([-w/2,0,0],[0,h,0],.11,c)
       p.beam([0,h,0],[w/2,0,0],.11,c)
@@ -271,6 +339,7 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
         for(let y=.5;y<=4.5;y+=.5) p.beam([-l/2,y,z],[l/2,rise+y,z],y>4?.12:.025,steel)
         for(let x=-l/2;x<l/2;x+=.52){const y=(x/l+.5)*rise;p.beam([x,y+.3,z],[x,y+4.2,z],.024,steel)}
       }
+      if(variant==='loading')break
       p.box(0,rise/2+5.05,0,span+.35,.12,w+.8,'#959e89','steel',rotation)
       for(let x=-l/2;x<l/2;x+=.75) p.box(x,(x/l+.5)*rise+5.12,0,.055,.07,w+.8,'#bcc0a9','steel')
       break
@@ -326,11 +395,13 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       if(variant==='vertical') p.round(0,h/2,0,w/2,h,c,materialStyle)
       else p.round(0,h/2,0,l/2,w,c,materialStyle,new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2))
       break
-    case 'drain':
-      p.box(0,.06,0,w,.12,l,'#7a7b66')
-      for(const z of [-l*.42,l*.42])p.box(0,h/2,z,w,h,.12,c,materialStyle)
-      if(variant!=='rainwater')for(let x=-w/2+.13;x<w/2;x+=.38)p.box(x,h,0,.06,.035,l,c)
+    case 'drain': {
+      const pitch=variant==='falling'?new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-Math.atan(o.slope??0)):undefined
+      p.box(0,.06,0,w,.12,l,'#7a7b66','rough',pitch)
+      for(const z of [-l*.42,l*.42])p.box(0,h/2,z,w,h,.12,c,materialStyle,pitch)
+      if(variant!=='rainwater'&&variant!=='falling')for(let x=-w/2+.13;x<w/2;x+=.38)p.box(x,h,0,.06,.035,l,c)
       break
+    }
     case 'tray':
       p.box(0,h/2,0,w,.13,l,c,'rough',tilt(.005))
       for(const x of [-w/2,w/2])p.box(x,h/2,0,.11,h*.85,l,c)

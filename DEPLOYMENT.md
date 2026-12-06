@@ -8,7 +8,7 @@ Run `npm ci`, `npm test` and `npm run build`. Serve `dist/` with `npm run previe
 
 ## After explicit approval
 
-1. Export the chosen approved revision and archive its approval metadata. Promote its inner scene to `src/data/baseline.json` in a reviewed Git commit.
+1. Export the chosen approved revision and archive its approval metadata. Add its inner scene as a new file and register it in `src/data/design-registry.json` in a reviewed Git commit. Keep existing registered designs available in the deployment.
 2. Rebuild and run the browser suite against the production preview. Review data portability, loading and camera controls on the intended phones and tablets.
 3. Create or select the authorized GitHub repository and review the proposed remote and visibility. Commit and push approved source. Exclude local browser exports containing private changes unless approved for inclusion.
 4. Check current Vercel commercial-use eligibility, terms and limits. If the free plan permits this project, use Vite, the build command `npm run build`, and output directory `dist`. If free commercial use is restricted, review a permitted static host with the owner.

@@ -10,11 +10,15 @@ import Inspector from './components/Inspector'
 import {Dialog,Exports,Revisions,Validation} from './components/Dialogs'
 import {presets,type Preset} from './scene/settings'
 import type {CameraRequest,Inspection,Manipulation,RenderHandle} from './scene/Scene'
-import {baseline,byId,descendants,importFarm,world} from './data/model'
+import {byId,descendants,importFarm,world} from './data/model'
+import {repositoryVersions,designBaseline} from './data/versions'
+import {rebuildSite} from './data/site'
+import {vehiclePlan,routeId} from './data/vehicle'
+import {Agriculture,SiteSettings,VehicleControls,siteLabel} from './components/MasterPlan'
 import {duplicate,newObject,resetObject,updateObject,type LibraryKind} from './editor/operations'
 import {parseCommand} from './commands/parse'
 import {useWorkspace} from './store/workspace'
-import {layers,type Layer,type Object3,type Quality,type Season} from './types/farm'
+import {layers,type Layer,type Object3,type Quality,type Season,type Revision} from './types/farm'
 import {context,copyText,download,json} from './utils/download'
 import {areas,capacities,validate} from './validation/checks'
 import {number} from './utils/measure'
@@ -24,7 +28,7 @@ const defaultInspection:Inspection={hidden:[],cutaway:false,section:false,isolat
 const seasons=[['Summer',Sun],['Winter',Snowflake],['Monsoon',CloudRain]] as const
 const transforms=[['Select',MousePointer2],['Move',Move],['Rotate',RotateCw],['Resize',Scaling]] as const
 type Overlay='views'|'layers'|'quality'|null
-type DialogType='revisions'|'validation'|'exports'|'remove'|'reset'|'project'|null
+type DialogType='revisions'|'validation'|'exports'|'remove'|'reset'|'project'|'site'|'agriculture'|null
 
 function Tool({title,active,disabled,onClick,children}:{title:string;active?:boolean;disabled?:boolean;onClick:()=>void;children:ReactNode}){
   return <button className={`icon-button ${active?'tool-active':''}`} title={title} aria-label={title} aria-pressed={active===undefined?undefined:active} disabled={disabled} onClick={onClick}>{children}</button>
@@ -33,8 +37,22 @@ function Logo(){return <div className="logo-mark" aria-hidden="true"><Sprout siz
 export default function App(){
   const ws=useWorkspace()
   const selected=ws.farm.objects.find(o=>o.id===ws.selected)
-  const revision=ws.revisions.find(r=>r.id===ws.current)
-  const revisionLabel=revision?.name??(ws.farm===baseline?'Baseline 1.0':'Working draft')
+  const versions=useMemo(()=>[...repositoryVersions,...ws.revisions],[ws.revisions])
+  const revision=versions.find(r=>r.id===ws.current)
+  const sourceVersion=versions.find(r=>r.id===ws.baseId)
+  const revisionLabel=revision?.name??`Draft · ${sourceVersion?.name??ws.farm.label}`
+  const plan=useMemo(()=>vehiclePlan(ws.farm),[ws.farm])
+  const [vehicleOpen,setVehicleOpen]=useState(false)
+  const [vehicleProgress,setVehicleProgress]=useState(0)
+  const [vehiclePlaying,setVehiclePlaying]=useState(false)
+  useEffect(()=>{
+    if(!vehiclePlaying||!plan)return
+    const timer=window.setInterval(()=>setVehicleProgress(progress=>Math.min(plan.stop,progress+.00625)),80)
+    return ()=>window.clearInterval(timer)
+  },[vehiclePlaying,plan])
+  useEffect(()=>{
+    if(vehiclePlaying&&(!plan||vehicleProgress>=plan.stop))setVehiclePlaying(false)
+  },[vehiclePlaying,vehicleProgress,plan])
   const findings=useMemo(()=>validate(ws.farm),[ws.farm])
   const conflicts=findings.filter(f=>f.level==='conflict').length
   const area=useMemo(()=>areas(ws.farm),[ws.farm])
@@ -74,6 +92,16 @@ export default function App(){
     setOverlay(null)
   }
   const choose=(id:string|null)=>{ws.select(id);if(!id)setMode('Select')}
+  const openVersion=(r:Revision,duplicate=false)=>{
+    if(duplicate)ws.fork(r)
+    else ws.restore(r)
+    setVehicleOpen(false);setVehiclePlaying(false);setVehicleProgress(0)
+    setInspection(defaultInspection);launch('Aerial overview');setDialog(null)
+  }
+  const selectVehicle=(id:string)=>{
+    choose(id)
+    if(window.matchMedia('(max-width: 920px)').matches)setDrawer('properties')
+  }
   const focus=(id:string)=>{choose(id);launch('Focus selection');setDrawer(null)}
   const setLayer=(layer:Layer)=>{
     setInspection(i=>({...i,hidden:i.hidden.includes(layer)?i.hidden.filter(l=>l!==layer):[...i.hidden,layer]}))
@@ -101,16 +129,16 @@ export default function App(){
     ws.commit(resetObject(ws.farm,selected.id),`Reset · ${selected.name}`)
   }
   const remove=()=>{
-    if(!selected||selected.locked||['site','road'].includes(selected.kind))throw Error('Select an unlocked component that can be removed.')
+    if(!selected||selected.locked||['site','road','parcel','corner'].includes(selected.kind))throw Error('Select an unlocked component that can be removed.')
     const ids=descendants(selected.id,ws.farm)
     ws.commit({...ws.farm,objects:ws.farm.objects.filter(o=>!ids.has(o.id))},`Removed · ${selected.name}`,null)
     setMode('Select')
   }
   const copy=async(request=false)=>{
     try{
-      const selection=selected?context(ws.farm,selected,revisionLabel):null
+      const selection=selected?context(ws.farm,selected,revisionLabel,revision?.id??ws.baseId):null
       if(!selection&&!request)throw Error('Select a component first.')
-      const payload=request?{request:command.trim(),selection,revision:revisionLabel}:selection
+      const payload=request?{request:command.trim(),selection,revision:revisionLabel,versionId:revision?.id??ws.baseId}:selection
       if(request&&!command.trim())throw Error('Write your edit request first.')
       await copyText(JSON.stringify(payload,null,2))
       notify(request?'Edit request copied for Codex':'Selection context copied')
@@ -148,7 +176,7 @@ export default function App(){
     try{
       if(id==='import'){file.current?.click();return}
       if(id==='project')json('niyyah-farms-project.json',ws.farm)
-      if(id==='selection'&&selected)json(`${selected.id}.json`,context(ws.farm,selected,revisionLabel))
+      if(id==='selection'&&selected)json(`${selected.id}.json`,context(ws.farm,selected,revisionLabel,revision?.id??ws.baseId))
       if(id==='summary'){
         const csv=(value:string|number)=>'"'+String(value).replaceAll('"','""')+'"'
         const rows=[['ID','Name','Zone','Width (ft)','Length (ft)','Height (ft)','Elevation (ft)','Area (ft²)'],...ws.farm.objects.map(o=>[o.id,o.name,o.zone,o.width,o.length,o.height,world(o,byId(ws.farm)).elevation,o.width*o.length])]
@@ -213,7 +241,10 @@ export default function App(){
     <div className="workspace-bar">
       <div className="workspace-title"><span className="workspace-icon"><Box size={20}/></span><div><h1>Farm workspace</h1><p>Site plan & livestock facilities</p></div></div>
       <div className="workspace-actions">
-        <button className="button status-button" onClick={()=>setDialog('revisions')}><span className={`status-dot ${revision?.approved?'approved':''}`}/><span>{revisionLabel}</span></button>
+        <label className="version-select" title={revisionLabel}><span className={`status-dot ${revision?.approved?'approved':''}`}/><select aria-label="Design version" value={ws.current??''} onChange={event=>{const picked=versions.find(item=>item.id===event.target.value);if(picked)openVersion(picked)}}>
+          {!ws.current&&<option value="">{revisionLabel}</option>}
+          {versions.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+        </select></label>
         <button className="button outline-action" aria-label="Revisions" onClick={()=>setDialog('revisions')}><History size={16}/><span>Revisions</span></button>
         <button className="button outline-action" aria-label="Export" onClick={()=>setDialog('exports')}><Download size={16}/><span>Export</span></button>
         <button className="button primary save-button" aria-label="Save revision" onClick={()=>setDialog('revisions')}><Save size={16}/><span>Save revision</span></button>
@@ -229,12 +260,17 @@ export default function App(){
           <div className="tool-separator"/>
           <div className="tool-group"><Tool title="Undo" disabled={!ws.past.length} onClick={ws.undo}><Undo2 size={17}/></Tool><Tool title="Redo" disabled={!ws.future.length} onClick={ws.redo}><Redo2 size={17}/></Tool></div>
           <div className="toolbar-spacer"/>
+          {ws.farm.site&&<div className="master-tools">
+            <button className="button" aria-label="Site settings" onClick={()=>setDialog('site')}>Site</button>
+            <button className="button" aria-label="Fodder plots" onClick={()=>setDialog('agriculture')}>Fodder</button>
+            {plan&&<button className="button" aria-label="Vehicle simulation controls" aria-pressed={vehicleOpen} onClick={()=>{setVehicleOpen(open=>!open);setVehiclePlaying(false);if(!vehicleOpen){setVehicleProgress(0);choose(routeId);launch('Pickup access')}}}>Pickup</button>}
+          </div>}
           <button className={`button toolbar-layers ${overlay==='layers'?'tool-active':''}`} aria-expanded={overlay==='layers'} onClick={()=>setOverlay(overlay==='layers'?null:'layers')}><Layers3 size={16}/><span>Layers</span><ChevronDown size={13}/></button>
           <button className={`button toolbar-layers ${overlay==='views'?'tool-active':''}`} aria-expanded={overlay==='views'} onClick={()=>setOverlay(overlay==='views'?null:'views')}><Compass size={16}/><span>Views</span><ChevronDown size={13}/></button>
         </div>
         <div className={`viewport ${fullscreen?'viewport-expanded':''}`} ref={view}>
           <div className="canvas-container"><Suspense fallback={<div className="graphics-message"><strong>Loading 3D model</strong><span>Preparing the site and architectural components…</span></div>}>
-            <Scene farm={ws.farm} selected={ws.selected} select={choose} update={edit} inspection={inspection} season={season} quality={quality} camera={camera} ortho={ortho} zoom={zoom} zoomKey={zoomKey} syncZoom={setZoom} mode={mode} handle={handle} pan={pointerMode==='pan'}/>
+            <Scene farm={ws.farm} vehiclePlan={plan} vehicleProgress={vehicleOpen&&plan?Math.min(vehicleProgress,plan.stop):null} selected={ws.selected} select={choose} update={edit} inspection={inspection} season={season} quality={quality} camera={camera} ortho={ortho} zoom={zoom} zoomKey={zoomKey} syncZoom={setZoom} mode={mode} handle={handle} pan={pointerMode==='pan'}/>
           </Suspense></div>
           <div className="view-top">
             <div className="view-label"><span className="view-label-mark"><Box size={15}/></span><div><strong>3D site model</strong><small>{ortho?'Orthographic':preset}</small></div></div>
@@ -243,7 +279,7 @@ export default function App(){
           <div className="view-right">
             <div className="camera-buttons">
               <Tool title="Fit entire farm" onClick={fit}><ScanLine size={18}/></Tool>
-              <Tool title="Focus selection" disabled={!selected} onClick={()=>launch('Focus selection')}><Focus size={17}/></Tool>
+              <Tool title="Focus selection" disabled={!selected} onClick={()=>launch(selected?.id===routeId?'Pickup access':'Focus selection')}><Focus size={17}/></Tool>
               <Tool title={pointerMode==='pan'?'Use orbit drag':'Use pan drag'} active={pointerMode==='pan'} onClick={()=>setPointerMode(m=>m==='pan'?'orbit':'pan')}><Move size={17}/></Tool>
               <Tool title={fullscreen?'Exit full screen':'Full screen'} onClick={()=>void full()}>{fullscreen?<Minimize size={17}/>:<Maximize size={17}/>}</Tool>
             </div>
@@ -254,10 +290,13 @@ export default function App(){
             </div>
           </div>
           <div className="view-bottom">
-            <div className="north-widget" title="Jump to top view"><button onClick={()=>launch('Top view')} aria-label="Top view"><span>N</span><Compass size={28} strokeWidth={1.4}/></button></div>
+            <div className="north-widget" title="Jump to top view"><button onClick={()=>launch('Top view')} aria-label="Top view"><span>N</span><Compass size={28} strokeWidth={1.4} style={{transform:`rotate(${ws.farm.site?.northBearing??0}deg)`}}/></button></div>
             <div className="view-bottom-tools"><button className="button viewport-badge" onClick={()=>setOverlay(overlay==='quality'?null:'quality')} aria-expanded={overlay==='quality'}><SlidersHorizontal size={14}/>{quality}<ChevronDown size={12}/></button><button className="button viewport-badge" onClick={()=>setOrtho(!ortho)} title="Switch camera projection"><Box size={14}/><span>{ortho?'Orthographic':'Perspective'}</span></button></div>
           </div>
-          {inspection.waste&&<div className="waste-legend"><span>Waste flows</span>{[['Solids','#b77a32'],['Urine','#e7b845'],['Litter','#9e5b40'],['Wash water','#a17bc5'],['Rainwater','#4cace4']].map(([label,c])=><span key={label}><b style={{background:c}}/>{label}</span>)}</div>}
+          {vehicleOpen&&plan&&<VehicleControls plan={plan} progress={Math.min(vehicleProgress,plan.stop)} playing={vehiclePlaying}
+            play={()=>{if(vehicleProgress>=1)setVehicleProgress(0);setVehiclePlaying(true)}} pause={()=>setVehiclePlaying(false)}
+            reset={()=>{setVehiclePlaying(false);setVehicleProgress(0)}} select={selectVehicle} close={()=>{setVehicleOpen(false);setVehiclePlaying(false)}}/>}
+          {inspection.waste&&<div className="waste-legend"><span>Waste flows</span>{[['Solids','#b77a32'],['Urine','#e7b845'],['Litter','#9e5b40'],['Wash water','#a17bc5'],['Rainwater','#4cace4'],['Road runoff','#73c6de'],['Field drainage','#68c8a4'],['Sanitary','#bd899e']].map(([label,c])=><span key={label}><b style={{background:c}}/>{label}</span>)}</div>}
           {overlay&&<div className={`view-popover popover-${overlay}`}>
             <header><strong>{overlay==='layers'?'Model layers':overlay==='views'?'Camera views':'Graphics quality'}</strong><Tool title="Close controls" onClick={()=>setOverlay(null)}><X size={16}/></Tool></header>
             {overlay==='views'&&<div className="popover-items">{presets.map(p=><button className={preset===p?'active':''} key={p} onClick={()=>launch(p)}><span>{p}</span>{preset===p&&<Check size={15}/>}</button>)}<button onClick={()=>launch('Aerial overview')}><span>Reset camera</span><RotateCcw size={14}/></button></div>}
@@ -266,7 +305,7 @@ export default function App(){
               <div className="layer-grid">{layers.map(layer=><label key={layer}><input type="checkbox" checked={!inspection.hidden.includes(layer)} onChange={()=>setLayer(layer)}/>{layer}</label>)}</div>
               <label className="curtain-slider"><span>Curtain deployment {inspection.curtain<0?'· Auto':`· ${inspection.curtain}%`}</span><input type="range" min="-1" max="100" value={inspection.curtain} onChange={e=>setInspection(i=>({...i,curtain:Number(e.target.value)}))}/></label>
               <div className="layer-grid layer-advanced">
-                {([['dimensions','Dimensions'],['section','Cross-section'],['cutaway','Cutaway'],['waste','Waste flows'],['isolate','Isolate selection'],['expansion','Future expansion']] as const).map(([k,label])=><label key={k}><input type="checkbox" disabled={k==='isolate'&&!selected} checked={inspection[k]} onChange={()=>{setInspection(i=>({...i,[k]:!i[k]}));if(k==='expansion')launch('Aerial overview')}}/>{label}</label>)}
+                {([['dimensions','Dimensions'],['section','Cross-section'],['cutaway','Cutaway'],['waste','Drainage & waste'],['isolate','Isolate selection'],['expansion','Future expansion']] as const).map(([k,label])=><label key={k}><input type="checkbox" disabled={k==='isolate'&&!selected} checked={inspection[k]} onChange={()=>{setInspection(i=>({...i,[k]:!i[k]}));if(k==='expansion')launch('Aerial overview')}}/>{label}</label>)}
               </div><button className="button" onClick={()=>setInspection(defaultInspection)}>Show all layers</button>
             </div>}
           </div>}
@@ -277,10 +316,11 @@ export default function App(){
           {feedback&&<p className={`command-feedback ${feedback.bad?'bad':''}`} role="status">{feedback.message}</p>}
         </section>
       </div>
-      <aside className={`right-panel ${drawer==='properties'?'drawer-open':''}`} aria-label="Inspector"><Inspector o={selected} farm={ws.farm} findings={findings} edit={edit} deselect={()=>choose(null)} duplicate={()=>{try{makeCopy()}catch(e){notify(errorMessage(e),true)}}} remove={()=>setDialog('remove')} reset={()=>{try{reset()}catch(e){notify(errorMessage(e),true)}}} copy={()=>void copy()}/></aside>
+      <aside className={`right-panel ${drawer==='properties'?'drawer-open':''}`} aria-label="Inspector"><Inspector o={selected} farm={ws.farm} version={revisionLabel} siteSettings={ws.farm.site?()=>setDialog('site'):undefined} findings={findings} edit={edit} deselect={()=>choose(null)} duplicate={()=>{try{makeCopy()}catch(e){notify(errorMessage(e),true)}}} remove={()=>setDialog('remove')} reset={()=>{try{reset()}catch(e){notify(errorMessage(e),true)}}} copy={()=>void copy()}/></aside>
     </main>
     <footer className="status-bar">
-      <button className="status-site" onClick={()=>setDialog('project')}><MapPin size={14}/> <span>120 × 60 ft site</span></button><span className="status-tally">{number(area.site)} ft²</span><span className="status-tally status-hide-mobile">{stats.headcount} goats proposed</span>
+      <button className="status-site" onClick={()=>setDialog('project')}><MapPin size={14}/> <span>{siteLabel(ws.farm)}</span></button><span className="status-tally">{number(area.site)} ft²</span><span className="status-tally status-hide-mobile">{stats.headcount} goats proposed</span>
+      {area.split&&<span className="status-tally status-hide-mobile">Farm {number(area.split.commercialArea)} · Fodder {number(area.split.fodderArea)} ft²</span>}
       <span className="status-grow"/><span className="concept-tag">Concept design</span><button className="validation-link" title={`${conflicts} geometry conflicts · ${findings.length-conflicts} items for review`} onClick={()=>setDialog('validation')}><TriangleAlert size={15}/><span>Validation</span><b>{findings.length}</b><ArrowUpRight size={13}/></button>
     </footer>
     <input ref={file} type="file" accept=".json,application/json" hidden onChange={async e=>{
@@ -288,17 +328,29 @@ export default function App(){
       if(!picked)return
       try{
         if(picked.size>12_000_000)throw Error('Select a JSON file smaller than 12 MB.')
-        const farm=importFarm(JSON.parse(await picked.text()))
-        ws.commit(farm,`Imported · ${picked.name}`,farm.objects.some(o=>o.id==='SHED-001')?'SHED-001':null)
+        const payload=JSON.parse(await picked.text())
+        const farm=importFarm(payload)
+        if(payload.farm&&typeof payload.name==='string'){
+          ws.importVersion({farm,id:typeof payload.id==='string'?payload.id:crypto.randomUUID(),name:payload.name,
+            date:typeof payload.date==='string'&&!Number.isNaN(Date.parse(payload.date))?payload.date:new Date().toISOString(),
+            approved:payload.approved===true,parentId:typeof payload.parentId==='string'?payload.parentId:undefined,
+            summary:typeof payload.summary==='string'?payload.summary:undefined})
+        }else ws.commit(farm,`Imported · ${picked.name}`,farm.objects.some(o=>o.id==='SHED-001')?'SHED-001':null)
+        setVehicleOpen(false);setVehiclePlaying(false);setVehicleProgress(0)
         setDialog(null);fit();notify('Project imported')
       }catch(error){notify(errorMessage(error),true)}
     }}/>
-    {dialog==='revisions'&&<Dialog title="Design revisions" subtitle="Save, compare and restore browser-local design snapshots." close={()=>setDialog(null)}><Revisions farm={ws.farm} revisions={ws.revisions} history={ws.history} save={(name,approved)=>{ws.save(name,approved);notify(approved?'Approved revision saved locally':'Revision saved locally');setDialog(null)}} restore={r=>{ws.restore(r);setDialog(null);notify(`Restored ${r.name}`)}} exported={r=>json(`niyyah-${r.id.slice(0,8)}.json`,r)} reset={()=>setDialog('reset')}/></Dialog>}
+    {dialog==='revisions'&&<Dialog title="Design revisions" subtitle="Open repository designs and compare or export saved working versions." close={()=>setDialog(null)}><Revisions farm={ws.farm} revisions={versions} baseId={ws.baseId} history={ws.history} save={(name,approved,summary)=>{ws.save(name,approved,summary);notify(approved?'Approved revision saved locally':'Revision saved locally');setDialog(null)}} restore={r=>openVersion(r)} fork={r=>openVersion(r,true)} exported={r=>json(`niyyah-${r.id.slice(0,8)}.json`,r)} reset={()=>setDialog('reset')}/></Dialog>}
+    {dialog==='site'&&ws.farm.site&&<Dialog title="Site settings" close={()=>setDialog(null)}><SiteSettings site={ws.farm.site} apply={site=>{
+      ws.commit(rebuildSite(ws.farm,site),'Updated property geometry')
+      setDialog(null);fit()
+    }}/></Dialog>}
+    {dialog==='agriculture'&&<Dialog title="Fodder cultivation" close={()=>setDialog(null)}><Agriculture farm={ws.farm} select={id=>{setDialog(null);if(window.matchMedia('(max-width: 920px)').matches)selectVehicle(id);else focus(id)}}/></Dialog>}
     {dialog==='validation'&&<Dialog title="Project validation" subtitle="Geometry checks and items for professional assessment." close={()=>setDialog(null)}><Validation farm={ws.farm} findings={findings} focus={id=>{setDialog(null);focus(id)}}/></Dialog>}
     {dialog==='exports'&&<Dialog title="Import & export" subtitle="Save editable data or share the current model." close={()=>setDialog(null)}><Exports selected={!!selected} action={id=>void exportAction(id)}/></Dialog>}
     {dialog==='remove'&&<Dialog title="Remove component?" close={()=>setDialog(null)}><div className="dialog-body"><p>Remove <strong>{selected?.name}</strong> and its attached children from the working model. Undo restores the group.</p><div className="dialog-actions"><button className="button" onClick={()=>setDialog(null)}>Cancel</button><button className="button destructive" onClick={()=>{try{remove();setDialog(null)}catch(e){notify(errorMessage(e),true)}}}>Remove component</button></div></div></Dialog>}
-    {dialog==='reset'&&<Dialog title="Restore baseline model?" close={()=>setDialog(null)}><div className="dialog-body"><p>Replace the working model with Baseline 1.0. Saved revisions remain available.</p><div className="dialog-actions"><button className="button" onClick={()=>setDialog(null)}>Cancel</button><button className="button primary" onClick={()=>{ws.commit(baseline,'Reset to baseline','SHED-001');setInspection(defaultInspection);fit();setDialog(null)}}>Restore baseline</button></div></div></Dialog>}
-    {dialog==='project'&&<Dialog title="Niyyah Integrated Livestock Farms" subtitle="Rooted in Purpose. Growing with Care." close={()=>setDialog(null)}><div className="dialog-body"><dl className="data-list zone-list"><div><dt>Owner & Founder</dt><dd>Jasim Khan</dd></div><div><dt>Ownership</dt><dd>Privately owned and self-funded</dd></div><div><dt>Location</dt><dd>Ghazipur, Uttar Pradesh, India</dd></div><div><dt>Site</dt><dd>120 × 60 ft · 7,200 ft²</dd></div><div><dt>Elevation datum</dt><dd>Ground 0 ft · Road +2 ft · Goats +8 ft</dd></div><div><dt>Initial target</dt><dd>100 male goats · Desi chicken ground floor</dd></div><div><dt>Budget target</dt><dd>Approximately ₹10 lakh</dd></div></dl><p className="muted">Concept design for owner review and professional verification before construction.</p></div></Dialog>}
+    {dialog==='reset'&&<Dialog title="Restore baseline model?" close={()=>setDialog(null)}><div className="dialog-body"><p>Reset the working model to its source version.</p><div className="dialog-actions"><button className="button" onClick={()=>setDialog(null)}>Cancel</button><button className="button primary" onClick={()=>{sourceVersion?openVersion(sourceVersion):ws.commit(designBaseline(ws.farm),'Reset to baseline','SHED-001');setDialog(null)}}>Restore baseline</button></div></div></Dialog>}
+    {dialog==='project'&&<Dialog title="Niyyah Integrated Livestock Farms" subtitle="Rooted in Purpose. Growing with Care." close={()=>setDialog(null)}><div className="dialog-body"><dl className="data-list zone-list"><div><dt>Owner & Founder</dt><dd>Jasim Khan</dd></div><div><dt>Ownership</dt><dd>Privately owned and self-funded</dd></div><div><dt>Location</dt><dd>Ghazipur, Uttar Pradesh, India</dd></div><div><dt>Site</dt><dd>{siteLabel(ws.farm)} · {number(area.site)} ft²</dd></div><div><dt>Elevation datum</dt><dd>Ground {ws.farm.site?.groundElevation??0} ft · Road {ws.farm.site?.roadElevation??2} ft · Goats +8 ft above ground</dd></div><div><dt>Initial target</dt><dd>100 male goats · Desi chicken ground floor</dd></div><div><dt>Budget target</dt><dd>Approximately ₹10 lakh</dd></div></dl><p className="muted">Concept design for owner review and professional verification before construction.</p></div></Dialog>}
     {toast&&<div className={`toast ${toast.bad?'toast-bad':''}`} role="status">{toast.bad?<TriangleAlert size={17}/>:<Check size={17}/>}<span>{toast.message}</span><Tool title="Dismiss notification" onClick={()=>setToast(null)}><X size={15}/></Tool></div>}
   </div>
 }

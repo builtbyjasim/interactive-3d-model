@@ -4,6 +4,10 @@ import {baseline,byId,descendants,importFarm,world} from '../src/data/model'
 import {duplicate,newObject,resetObject,updateObject} from '../src/editor/operations'
 import {parseCommand} from '../src/commands/parse'
 import {feet,parseFeet} from '../src/utils/measure'
+import {repositoryVersions} from '../src/data/versions'
+import {rebuildSite,resizeSite,siteZones} from '../src/data/site'
+import {vehiclePlan} from '../src/data/vehicle'
+import {landUse} from '../src/validation/landUse'
 import {areas,capacities,validate} from '../src/validation/checks'
 
 test('baseline IDs, elevations, plot and program are consistent',()=>{
@@ -73,12 +77,73 @@ test('a named baseline revision keeps its exact scene in local persistence',asyn
   }})
   const {useWorkspace}=await import('../src/store/workspace')
   const storage=()=>JSON.parse(saved.get('niyyah-farms-studio-v1')!).state
+  useWorkspace.getState().restore(repositoryVersions[1])
   useWorkspace.getState().save('Owner review snapshot',true)
   const state=storage()
   assert.equal(state.current,state.revisions[0].id)
   assert.equal(state.revisions[0].approved,true)
   assert.deepEqual(state.farm,state.revisions[0].farm)
-  useWorkspace.getState().commit(baseline,'Restored baseline')
+  useWorkspace.getState().restore(repositoryVersions[1])
   assert.equal(storage().farm,undefined)
   assert.equal(storage().revisions.length,1)
+})
+
+
+const roadside=repositoryVersions[0].farm
+test('roadside master plan meets provisional areas and keeps distinct gates',()=>{
+  const site=siteZones(roadside.site!)
+  assert.equal(site.total,27225)
+  assert.ok(Math.abs(site.commercialArea-13612.5)<1e-6)
+  assert.ok(Math.abs(site.fodderArea-13612.5)<1e-6)
+  const map=byId(roadside)
+  assert.ok(map.get('GATE-AG-001')!.z<site.split)
+  assert.ok(map.get('GATE-001')!.z>site.split)
+  assert.equal(map.get('VET-001')!.zone,'Health & quarantine')
+  assert.equal(map.get('SHED-001')!.width*map.get('SHED-001')!.length,3600)
+  assert.equal(capacities(roadside).feed,800)
+  assert.equal(capacities(roadside).yardArea,3200)
+  assert.ok(landUse(roadside)!.occupied<site.commercialArea)
+  assert.deepEqual(validate(roadside).filter(f=>f.level==='conflict'),[])
+})
+test('boundary edits recalculate polygon areas, gate locations and vertical datums',()=>{
+  const changed=updateObject(roadside,'CORNER-NW',{x:-122.5})
+  assert.notEqual(areas(changed).site,27225)
+  assert.equal(areas(roadside).site,27225)
+  const footprint=resizeSite(roadside.site!,135,240)
+  const next=rebuildSite(changed,{...footprint,farmShare:58,groundElevation:1,roadElevation:3.75})
+  const map=byId(next), zones=siteZones(next.site!)
+  assert.ok(Math.abs(zones.commercialArea/zones.total-.58)<1e-8)
+  assert.equal(world(map.get('FLOOR-001')!,map).elevation,9)
+  assert.equal(map.get('ENTRY-001')!.rise,2.75)
+  assert.equal(world(map.get('ROAD-001')!,map).elevation+map.get('ROAD-001')!.height,3.75)
+  assert.equal(importFarm(JSON.parse(JSON.stringify(next))).schema,2)
+  assert.throws(()=>updateObject(roadside,'CORNER-NW',{x:900}))
+})
+test('pickup animation completes the baseline route and stops at a new physical obstruction',()=>{
+  const base=vehiclePlan(roadside)!
+  assert.equal(base.stop,1)
+  assert.ok(base.pose(.6).elevation<base.pose(0).elevation)
+  assert.equal(base.pose(.60).phase,'Parked at loading bay')
+  assert.equal(base.pose(.85).phase,'Reversing to road')
+  const fixture=newObject('tank')
+  const stopped={...roadside,objects:[...roadside.objects,{...fixture,x:-90,z:33,parentId:undefined}]}
+  const blocked=vehiclePlan(stopped)!
+  assert.equal(blocked.problem?.obstacleId,fixture.id)
+  assert.ok(blocked.stop>0&&blocked.stop<.54)
+  assert.ok(validate(stopped).some(f=>f.title==='Pickup route obstructed'))
+})
+test('fork and restore retain immutable snapshot lineage',async()=>{
+  const {useWorkspace}=await import('../src/store/workspace')
+  const original=repositoryVersions[1]
+  const pristine=JSON.stringify(original.farm)
+  useWorkspace.getState().fork(original)
+  const state=useWorkspace.getState()
+  const fork=state.revisions.find(r=>r.id===state.current)!
+  assert.equal(fork.parentId,original.id)
+  assert.equal(fork.approved,false)
+  state.commit(updateObject(state.farm,'FEED-DRY-001',{width:31}),'Changed warehouse')
+  assert.equal(JSON.stringify(original.farm),pristine)
+  assert.equal(byId(fork.farm).get('FEED-DRY-001')!.width,20)
+  state.restore(original)
+  assert.equal(byId(useWorkspace.getState().farm).get('FEED-DRY-001')!.width,20)
 })
