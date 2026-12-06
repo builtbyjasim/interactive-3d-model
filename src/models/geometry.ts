@@ -275,6 +275,13 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
         for(const side of [-1,1])fence(p,w,h,0,side*l/2,0,0,c)
         const gateZ=8.65, gateWidth=5
         for(const [a,b] of [[-l/2,gateZ-gateWidth/2],[gateZ+gateWidth/2,l/2]])if(b>a)fence(p,b-a,h,-w/2,(a+b)/2,0,Math.PI/2,c)
+      }else if(variant==='exercise-front'){
+        for(const side of [-1,1])fence(p,l,h,side*w/2,0,0,Math.PI/2,c)
+        fence(p,w,h,0,-l/2,0,0,c)
+        const opening=5,gateX=w*.19
+        for(const [start,end] of [[-w/2,gateX-opening/2],[gateX+opening/2,w/2]]){
+          if(end>start)fence(p,end-start,h,(start+end)/2,l/2,0,0,c)
+        }
       }else enclosed(p,w,l,h,c)
       if(options.equipment){
         if(o.kind==='pen'){

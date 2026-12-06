@@ -11,7 +11,7 @@ import {Dialog,Exports,Revisions,Validation} from './components/Dialogs'
 import {presets,type Preset} from './scene/settings'
 import type {CameraRequest,Inspection,Manipulation,RenderHandle} from './scene/Scene'
 import {byId,descendants,importFarm,world} from './data/model'
-import {repositoryVersions,designBaseline} from './data/versions'
+import {repositoryVersions,designBaseline,verticalVersionId} from './data/versions'
 import {rebuildSite} from './data/site'
 import {vehiclePlan,routeId} from './data/vehicle'
 import {Agriculture,SiteSettings,VehicleControls,siteLabel} from './components/MasterPlan'
@@ -60,8 +60,9 @@ export default function App(){
   const [season,setSeason]=useState<Season>('Summer')
   const [quality,setQuality]=useState<Quality>(()=>window.matchMedia('(pointer: coarse)').matches?'Low':'Medium')
   const [inspection,setInspection]=useState(defaultInspection)
-  const [preset,setPreset]=useState<Preset>('Aerial overview')
-  const [camera,setCamera]=useState<CameraRequest>({key:0,mode:'Aerial overview'})
+  const defaultView=(farm:typeof ws.farm):Preset=>farm.designId===verticalVersionId?'Top view':'Aerial overview'
+  const [preset,setPreset]=useState<Preset>(()=>defaultView(ws.farm))
+  const [camera,setCamera]=useState<CameraRequest>(()=>({key:0,mode:defaultView(ws.farm)}))
   const [ortho,setOrtho]=useState(false)
   const [mode,setMode]=useState<Manipulation>('Select')
   const [overlay,setOverlay]=useState<Overlay>(null)
@@ -96,7 +97,7 @@ export default function App(){
     if(duplicate)ws.fork(r)
     else ws.restore(r)
     setVehicleOpen(false);setVehiclePlaying(false);setVehicleProgress(0)
-    setInspection(defaultInspection);launch('Aerial overview');setDialog(null)
+    setInspection(defaultInspection);launch(defaultView(r.farm));setDialog(null)
   }
   const selectVehicle=(id:string)=>{
     choose(id)
@@ -299,7 +300,7 @@ export default function App(){
           {inspection.waste&&<div className="waste-legend"><span>Waste flows</span>{[['Solids','#b77a32'],['Urine','#e7b845'],['Litter','#9e5b40'],['Wash water','#a17bc5'],['Rainwater','#4cace4'],['Road runoff','#73c6de'],['Field drainage','#68c8a4'],['Sanitary','#bd899e']].map(([label,c])=><span key={label}><b style={{background:c}}/>{label}</span>)}</div>}
           {overlay&&<div className={`view-popover popover-${overlay}`}>
             <header><strong>{overlay==='layers'?'Model layers':overlay==='views'?'Camera views':'Graphics quality'}</strong><Tool title="Close controls" onClick={()=>setOverlay(null)}><X size={16}/></Tool></header>
-            {overlay==='views'&&<div className="popover-items">{presets.map(p=><button className={preset===p?'active':''} key={p} onClick={()=>launch(p)}><span>{p}</span>{preset===p&&<Check size={15}/>}</button>)}<button onClick={()=>launch('Aerial overview')}><span>Reset camera</span><RotateCcw size={14}/></button></div>}
+            {overlay==='views'&&<div className="popover-items">{presets.map(p=><button className={preset===p?'active':''} key={p} onClick={()=>launch(p)}><span>{p}</span>{preset===p&&<Check size={15}/>}</button>)}<button onClick={()=>launch(defaultView(ws.farm))}><span>Reset camera</span><RotateCcw size={14}/></button></div>}
             {overlay==='quality'&&<div className="popover-items">{(['Low','Medium','High'] as const).map(q=><button key={q} className={quality===q?'active':''} onClick={()=>{setQuality(q);setOverlay(null)}}><span>{q}</span>{quality===q&&<Check size={16}/>}</button>)}</div>}
             {overlay==='layers'&&<div className="layer-options">
               <div className="layer-grid">{layers.map(layer=><label key={layer}><input type="checkbox" checked={!inspection.hidden.includes(layer)} onChange={()=>setLayer(layer)}/>{layer}</label>)}</div>

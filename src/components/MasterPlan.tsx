@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {bounds,polygonArea,resizeSite,siteZones} from '../data/site'
+import {bounds,polygonArea,resizeSite,siteSpans,siteZones} from '../data/site'
 import {roadRouteReview,type VehiclePlan} from '../data/vehicle'
 import {number} from '../utils/measure'
 import type {Farm,SitePlan} from '../types/farm'
@@ -18,9 +18,9 @@ function Numeric({label,value,change,step=.1}:{label:string;value:number;change:
 
 export function SiteSettings({site,apply}:{site:SitePlan;apply:(site:SitePlan)=>void}){
   const [draft,setDraft]=useState(site)
-  const distance=(from:number,to:number)=>Math.hypot(site.corners[to].x-site.corners[from].x,site.corners[to].z-site.corners[from].z)
-  const originalFrontage=Math.round(distance(0,3)*100)/100
-  const originalDepth=Math.round((distance(0,1)+distance(3,2))*50)/100
+  const original=siteSpans(site)
+  const originalFrontage=Math.round(original.frontage*100)/100
+  const originalDepth=Math.round(original.depth*100)/100
   const [frontage,setFrontage]=useState(originalFrontage)
   const [depth,setDepth]=useState(originalDepth)
   const [error,setError]=useState('')
@@ -96,6 +96,10 @@ export function VehicleControls({plan,progress,playing,play,pause,reset,select,c
 
 export function siteLabel(farm:Farm){
   if(!farm.site)return '120 × 60 ft site'
+  if(farm.designId==='v2.1'){
+    const {frontage,depth}=siteSpans(farm.site)
+    return `${number(frontage)} ft frontage · ${number(depth)} ft depth`
+  }
   const b=bounds(farm.site.corners)
   return `${number(b.east-b.west)} × ${number(b.south-b.north)} ft bounds`
 }

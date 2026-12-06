@@ -7,6 +7,11 @@ export function polygonArea(points:Point[]){
   },0))/2
 }
 
+export function siteSpans(site:SitePlan){
+  const [nw,ne,se,sw]=site.corners
+  return {frontage:dist(nw,sw),depth:(dist(nw,ne)+dist(sw,se))/2}
+}
+
 export function bounds(points:Point[]){
   const xs=points.map(p=>p.x), zs=points.map(p=>p.z)
   return {west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs)}

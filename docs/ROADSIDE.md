@@ -1,5 +1,7 @@
 # V2.0 Roadside master plan
 
+This document describes the archived horizontal scene. The current orientation is recorded in [V2.1](ROADSIDE-V2.1.md).
+
 ## Owner requirements
 
 The road-facing agricultural property in Ghazipur is approximately one bigha. Preserve an independent road entrance for each parcel and approximately half the land for fodder. The commercial plan targets 100 male goats above the desi chicken level and retains the ₹10 lakh budget target. Reserve additional land for the long-term target of 500 male goats. The owner approves the final architecture before hosting.

@@ -1198,3 +1198,7 @@ First inspect the workspace, create the project specification and start implemen
 ## Roadside master plan amendment
 
 The requirements above describe V1.0 and remain part of its record. The roadside scope, provisional land allocation and owner review requirements are recorded in [the V2.0 brief](docs/V2-BRIEF.md). The runtime registry in `src/data/design-registry.json` identifies each committed scene and its schema. [V2.0 decisions and assumptions](docs/ROADSIDE.md)
+
+## Vertical roadside correction
+
+V2.1 supersedes the default orientation with 225 ft of west-side road frontage along Z and 121 ft of outward depth along X. Keep the upper fodder and lower commercial parcels equal in area and retain the earlier scenes. [V2.1 requirements](docs/V2.1-BRIEF.md) · [Model and survey assumptions](docs/ROADSIDE-V2.1.md)

@@ -177,9 +177,21 @@ function Flow({points,color,offset}:{points:T.Vector3[];color:string;offset:numb
 function segments(line:T.BufferGeometry,points:T.Vector3[]){
   line.setIndex(points.slice(1).flatMap((_,i)=>[i,i+1]));return line
 }
-function Waste({map}:{map:Map<string,Object3>}){
+function Waste({map,vertical}:{map:Map<string,Object3>;vertical:boolean}){
+  const flowPoint=(id:string,along=0)=>{
+    const object=map.get(id)
+    if(!object)return []
+    const t=world(object,map), rotation=angle(t.rotation)
+    return [new T.Vector3(t.x+along*Math.cos(rotation),t.elevation+object.height*.55,t.z-along*Math.sin(rotation))]
+  }
+  const channel=(id:string,direction:1|-1)=>flowPoint(id,(map.get(id)?.width??0)/2*direction)
   return <>{flows.map((flow,index)=>{
-    const points=flow.objects.flatMap(id=>{const o=map.get(id);if(!o)return [];const t=world(o,map);return [new T.Vector3(t.x,t.elevation+o.height*.55,t.z)]})
+    let points=flow.objects.flatMap(id=>flowPoint(id))
+    if(vertical&&flow.id==='Rainwater')points=[...flowPoint('DOWNPIPE-1-2'),...channel('DRAIN-N',-1),...channel('DRAIN-N',1),
+      ...channel('DRAIN-E',-1),...channel('DRAIN-E',1),...flowPoint('STORM-SUMP-001')]
+    if(vertical&&flow.id==='Road runoff')points=[...flowPoint('ROAD-001'),...flowPoint('DRAIN-ENTRY'),...channel('DRAIN-N',-1),...channel('DRAIN-N',1),
+      ...channel('DRAIN-E',-1),...channel('DRAIN-E',1),...flowPoint('STORM-SUMP-001')]
+    if(vertical&&flow.id==='Field drainage')points=[...channel('AG-DRAIN-001',-1),...channel('AG-DRAIN-001',1),...channel('DRAIN-W',1)]
     return points.length>1?<Flow key={flow.id} points={points} color={flow.color} offset={index*.14}/>:null
   })}</>
 }
@@ -398,7 +410,7 @@ function World(props:Props){
       {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={inspection}/>)}
     </group>
     {props.vehiclePlan&&(props.vehicleProgress!==null||props.selected===routeId)&&<VehicleRoute plan={props.vehiclePlan} selected={props.selected===routeId} onSelect={()=>props.select(routeId)}/>}
-    {inspection.waste&&<Waste map={map}/>}
+    {inspection.waste&&<Waste map={map} vertical={props.farm.designId==='v2.1'}/>}
     {inspection.expansion&&<Expansion roadside={!!props.farm.site}/>}
     {selected&&!selected.locked&&props.mode!=='Select'&&visible.includes(selected)&&<Gizmo key={selected.id} o={selected} map={map} mode={props.mode} update={props.update}/>}
     <CameraRig props={props} map={map}/>

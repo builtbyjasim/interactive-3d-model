@@ -1,5 +1,6 @@
 import type {Farm,Object3} from '../types/farm'
 import {byId,world} from '../data/model'
+import {sceneFileFor} from '../data/versions'
 import {validate} from '../validation/checks'
 export function download(name:string, data:Blob){
   const url=URL.createObjectURL(data), link=document.createElement('a')
@@ -14,7 +15,7 @@ export function json(name:string, value:unknown){
 export function context(farm:Farm,o:Object3,revision:string,versionId?:string){
   const m=byId(farm)
   return {
-    project:'Niyyah Farms',canonicalScene:farm.schema===2?'src/data/roadside.json':'src/data/baseline.json',revision,versionId,sceneSchema:farm.schema,units:'feet and degrees',selectedObjectId:o.id,
+    project:'Niyyah Farms',canonicalScene:`src/data/${sceneFileFor(farm)}`,revision,versionId,sceneSchema:farm.schema,units:'feet and degrees',selectedObjectId:o.id,
     properties:o,worldTransform:world(o,m),parent:o.parentId?m.get(o.parentId):null,
     connectedObjects:farm.objects.filter(p=>o.related?.includes(p.id)||p.parentId===o.id||p.related?.includes(o.id)),
     constraints:validate(farm).filter(f=>f.ids?.includes(o.id)),

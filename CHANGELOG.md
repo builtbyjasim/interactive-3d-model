@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 — Vertical roadside layout
+
+- Added a separate 225 ft west-frontage × 121 ft depth scene with a portrait Top view and equal upper and lower parcels.
+- Repositioned facilities at their existing dimensions and recalculated access, planting and drainage routes.
+- Preserved V1.0 and V2.0 and linked version-specific resets and selection context.
+
 ## 2.0.0 — Roadside master-plan review
 
 - Preserved the V1 scene and introduced a repository-backed design selector with comparison, JSON portability and version lineage.
