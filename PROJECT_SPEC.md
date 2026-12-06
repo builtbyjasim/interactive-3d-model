@@ -1195,3 +1195,6 @@ Begin implementing Niyyah Farms Interactive 3D Architectural Design Application 
 Do not generate a PowerPoint presentation. Do not publish the application before my approval. Do not treat the conceptual architecture as construction-certified.
 
 First inspect the workspace, create the project specification and start implementing the functional web application.
+## Roadside master plan amendment
+
+The requirements above describe V1.0 and remain part of its record. The roadside scope, provisional land allocation and owner review requirements are recorded in [the V2.0 brief](docs/V2-BRIEF.md). The runtime registry in `src/data/design-registry.json` identifies each committed scene and its schema. [V2.0 decisions and assumptions](docs/ROADSIDE.md)

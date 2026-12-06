@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0 — Roadside master-plan review
+
+- Preserved the V1 scene and introduced a repository-backed design selector with comparison, JSON portability and version lineage.
+- Added an editable roadside boundary, independent farm and field entrances, cultivated plots, the 90 × 40 ft shed, enlarged storage and commercial handling facilities.
+- Added a pickup preview that stops at modeled obstructions, site-area checks, and drainage inspection.
+
 ## Tooling migration
 
 - Moved the app into `interactive-3d-model` and migrated it to the official Vite React TypeScript scaffold. Verified Vite 8.4.1 and React 19.3.1 on Apple Silicon with Node.js 24.20.0.

@@ -1,24 +1,41 @@
 import {angle,byId,world} from '../data/model'
 import type {Farm,Object3} from '../types/farm'
 export type Finding={level:'conflict'|'review';title:string;detail:string;ids?:string[]}
-type Foot={id:string;name:string;x:number;z:number;width:number;length:number;rotation:number}
-const axes=(a:number)=>[[Math.cos(a),-Math.sin(a)],[Math.sin(a),Math.cos(a)]]
-function radius(o:Foot, ax:number,az:number){
-  const [u,v]=axes(angle(o.rotation))
-  return (Math.abs(u[0]*ax+u[1]*az)*o.width+Math.abs(v[0]*ax+v[1]*az)*o.length)/2
-}
-export function intersects(a:Foot,b:Foot){
-  return [...axes(angle(a.rotation)),...axes(angle(b.rotation))].every(([x,z])=>Math.abs((a.x-b.x)*x+(a.z-b.z)*z)<radius(a,x,z)+radius(b,x,z)-.08)
-}
+import {axes,footprintCorners,intersects,objectFootprint,radius} from './footprints'
+import {insidePolygon,siteZones} from '../data/site'
+import {roadRouteReview,vehiclePlan} from '../data/vehicle'
+export {intersects} from './footprints'
 export function validate(farm:Farm):Finding[]{
   const m=byId(farm)
   const items=farm.objects
   const site=m.get('SITE-001')
   const conflicts:Finding[]=[]
   const issue=(title:string,detail:string,ids:string[])=>conflicts.push({level:'conflict',title,detail,ids})
-  const foot=(o:Object3):Foot=>({...o,...world(o,m),...(o.kind==='ramp'||o.kind==='stairs'?{width:o.length,length:o.width}:{})})
+  const foot=(o:Object3)=>objectFootprint(o,m)
+  const master=farm.site?siteZones(farm.site):null
+  const ground=farm.site?.groundElevation??0
   const buildings=items.filter(o=>o.footprint).map(foot)
-  if(site){
+  if(master&&farm.site){
+    for(const o of items.filter(o=>(o.footprint||o.kind==='crop'||o.kind==='path'||o.id==='RAMP-001')&&!o.parentId)){
+      const parcel=o.zone==='Fodder cultivation'?master.fodder:master.commercial
+      if(footprintCorners(foot(o)).some(point=>!insidePolygon(point,parcel)))issue('Outside assigned parcel',o.name,[o.id])
+    }
+    const cropPlots=items.filter(o=>o.kind==='crop')
+    const agriculturePaths=items.filter(o=>o.kind==='path'&&o.zone==='Fodder cultivation')
+    cropPlots.forEach((plot,i)=>{
+      for(const other of [...cropPlots.slice(i+1),...agriculturePaths]){
+        if(intersects(foot(plot),foot(other)))issue('Cultivation overlap',`${plot.name} intersects ${other.name}.`,[plot.id,other.id])
+      }
+    })
+    const vehicle=vehiclePlan(farm)
+    if(vehicle?.problem)issue('Pickup route obstructed',vehicle.problem.obstruction??'Route collision',['VEHICLE-ROUTE-001',...(vehicle.problem.obstacleId?[vehicle.problem.obstacleId]:[])])
+    for(const warning of vehicle?.issues??[])issue('Vehicle access check',warning,['PICKUP-001','ENTRY-001'])
+    if(!vehicle)issue('Pickup route incomplete','A vehicle, route, entrance, or loading bay is missing.',['VEHICLE-ROUTE-001'])
+    for(const id of ['DRAIN-ENTRY','AG-DRAIN-001','WASH-SUMP-001','STORM-SUMP-001','SANITARY-SUMP-001']){
+      if(!m.has(id))issue('Drainage circuit incomplete',`Required collection component ${id} is missing.`,[id])
+    }
+    if(items.filter(o=>o.zone==='Waste management'&&!o.parentId).some(o=>insidePolygon(o,master.fodder)))issue('Waste component in fodder parcel','Keep contaminated handling and collection within the commercial parcel.',['ZONE-FODDER'])
+  }else if(site){
     const out=items.filter(o=>o.kind!=='site'&&o.kind!=='road'&&o.id!=='ENTRY-001'&&o.layer!=='Boundary').filter(o=>{
       const a=foot(o)
       const direction=axes(angle(site.rotation))
@@ -31,14 +48,14 @@ export function validate(farm:Farm):Finding[]{
   for(const [i,a] of buildings.entries())for(const b of buildings.slice(i+1))if(intersects(a,b)) {
     issue('Facility overlap',`${a.name} overlaps ${b.name}. Rezone or assess additional land.`,[a.id,b.id])
   }
-  for(const path of items.filter(o=>o.kind==='path'&&!o.parentId)){
+  for(const path of items.filter(o=>o.kind==='path'&&!o.parentId&&o.variant!=='parking')){
     for(const b of buildings.filter(b=>intersects(foot(path),b)))issue('Potentially blocked route',`${path.name} intersects ${b.name}.`,[path.id,b.id])
   }
   if((m.get('ACCESS-001')?.length??0)<7)issue('Feed access clearance','The provisional delivery lane is 7 ft wide. Check equipment turning and delivery clearance.',['ACCESS-001'])
   const floor=m.get('FLOOR-001')
-  if(!floor||Math.abs(world(floor,m).elevation-8)>.001)issue('Goat floor datum changed','Confirmed goat floor elevation is exactly +8 ft.',['FLOOR-001'])
+  if(!floor||Math.abs(world(floor,m).elevation-ground-8)>.001)issue('Goat floor datum changed','Confirmed goat floor elevation is exactly +8 ft.',['FLOOR-001'])
   const road=m.get('ROAD-001')
-  if(!road||Math.abs(road.elevation+road.height-2)>.001)issue('Road datum changed','Adjoining road is +2 ft above existing ground.',['ROAD-001'])
+  if(!road||Math.abs(road.elevation+road.height-(farm.site?.roadElevation??2))>.001)issue('Road datum changed','The road surface must match the site road datum.',['ROAD-001'])
   if(!m.has('RAMP-001'))issue('Goat access missing','Provide animal access and evacuation from the upper level.',['RAMP-001'])
   for(const r of items.filter(o=>o.kind==='ramp'&&o.variant!=='vehicle')){
     const actual=(r.rise??0)/r.length
@@ -63,12 +80,13 @@ export function validate(farm:Farm):Finding[]{
   const welfare:Finding[]=[]
   const shortage=(title:string,detail:string,ids:string[])=>welfare.push({level:'review',title,detail,ids})
   if(c.headcount>c.adultGoatLimit)shortage('100-goat target needs more pen area',
-    `The adult-male area screen yields up to ${c.adultGoatLimit} from gross pen areas. For owner review: enlarge pens or use additional land, or consider a smaller first cohort. Confirm the age and size of animals.`,['SHED-001','GOAT-YARD-001'])
+    `The adult-male area screen yields up to ${c.adultGoatLimit} from the modeled pen areas. For owner review: enlarge pens or use additional land, or consider a smaller first cohort. Confirm the age and size of animals.`,['SHED-001','GOAT-YARD-001'])
   if(c.yardArea<c.targetPaddock)shortage('Outdoor goat area is constrained',
     `The modeled yard is ${Math.round(c.yardArea)} ft². The CIRG adult-male open-paddock comparison is about ${Math.round(c.targetPaddock)} ft² at the proposed headcount. Review supplemental land or a managed outdoor program.`,['GOAT-YARD-001'])
   if(c.fodder<c.targetFeed)shortage('Dry fodder storage needs a top-up',
     `The current assumptions leave approximately ${Math.round(c.targetFeed-c.fodder)} kg of the 30-day dry fodder demand uncovered. For owner review: confirm actual bale density and stacking clearance or schedule supplemental dry deliveries.`,['FEED-DRY-001'])
   return [...conflicts,...welfare,
+    ...(master?[{level:'review' as const,title:'Vehicle manoeuvre and road interface',detail:roadRouteReview,ids:['VEHICLE-ROUTE-001']}]:[]),
     {level:'review',title:'Livestock welfare and site capacity',detail:'Verify stocking density, individual pen usable area, exercise area, quarantine separation, evacuation, and chicken capacity before approving occupancy.',ids:['SHED-001','GOAT-YARD-001']},
     {level:'review',title:'Structural steel and foundations',detail:'Engineer the elevated 8 ft deck, livestock loads, bracing, mesh fixings, wind uplift, foundations and tank support.'},
     {level:'review',title:'Biosecurity and evacuation',detail:'Check quarantine and recovery separation, staff movement, a second safe animal evacuation strategy and clean versus contaminated routes.'},
@@ -82,7 +100,9 @@ export function areas(farm:Farm) {
   const totals:Record<string,number>={}
   for(const o of farm.objects.filter(o=>o.footprint))
     totals[o.zone]=(totals[o.zone]??0)+o.width*o.length
-  return {site:site?site.width*site.length:0,totals,footprint:Object.values(totals).reduce((a,b)=>a+b,0)}
+  const split=farm.site?siteZones(farm.site):null
+  return {site:split?.total??(site?site.width*site.length:0),totals,split,
+    footprint:Object.values(totals).reduce((a,b)=>a+b,0)}
 }
 export function capacities(farm:Farm){
   const goats=farm.objects.filter(o=>o.kind==='pen'&&o.count)
@@ -93,7 +113,9 @@ export function capacities(farm:Farm){
   const netChicken=chicken*.70
   const fodder=(dry?dry.width*dry.length:0)*.50*5*.028316846592*100
   const adultFt2=2/.3048**2
-  const adultGoatLimit=goats.reduce((a,o)=>a+Math.floor(o.width*o.length/adultFt2),0)
-  const yardArea=farm.objects.filter(o=>o.kind==='pen'&&o.zone==='Animal movement').reduce((a,o)=>a+o.width*o.length,0)
-  return {headcount,pens:goats.length,adultGoatLimit,yardArea,targetPaddock:headcount*adultFt2*2,netChicken,chickenDraft:Math.floor(netChicken/4),fodder,feed,targetFeed:headcount*30*1.1}
+  const netGoat=(o:Object3)=>Math.max(0,o.width*o.length-(farm.site?o.width*.72*.62+3:0))
+  const adultGoatLimit=goats.reduce((a,o)=>a+Math.floor(netGoat(o)/adultFt2),0)
+  const usableGoat=goats.reduce((a,o)=>a+netGoat(o),0)
+  const yardArea=farm.objects.filter(o=>o.kind==='pen'&&o.zone==='Animal movement'&&(!farm.site||o.id==='GOAT-YARD-001')).reduce((a,o)=>a+o.width*o.length,0)
+  return {headcount,pens:goats.length,usableGoat,adultGoatLimit,yardArea,targetPaddock:headcount*adultFt2*2,netChicken,chickenDraft:Math.floor(netChicken/4),fodder,feed,targetFeed:headcount*30*1.1}
 }

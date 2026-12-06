@@ -274,3 +274,24 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green);f
   .waste-legend{bottom:38px;left:8px;max-width:calc(100% - 58px)}
   .toast{bottom:39px;right:8px}
 }
+
+.version-select{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:4px 6px 4px 9px;border:1px solid #c6ae76;border-radius:6px;background:#f7efd9;color:#14392d}
+.version-select select{max-width:235px;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:650;padding:3px}
+.version-card{display:grid;gap:8px;border:1px solid #ddd6c3;background:#fffdf5;border-radius:8px;padding:10px}
+.version-card small{display:block;color:#5a6455;margin-top:4px}
+.version-card p{margin:4px 0 0}
+.version-actions,.vehicle-actions,.master-tools{display:flex;gap:6px;flex-wrap:wrap}
+.master-tools{flex-wrap:nowrap}
+.master-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.component-version{display:block;color:#536455;margin-top:2px}
+.property-section .property-field select{width:100%;box-sizing:border-box;padding:.44rem;border:1px solid #d9d4c6;border-radius:5px;background:#fffdf5;color:inherit}
+.vehicle-panel{position:absolute;z-index:3;left:16px;bottom:47px;width:min(320px,calc(100% - 65px));padding:12px;border:1px solid #cec6af;border-radius:9px;background:#fffdf4;color:#25332a;box-shadow:0 4px 20px #1b35272b;font-size:.85rem}
+.vehicle-panel header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.vehicle-panel header small{display:block;color:#586a59;margin-top:3px}
+.vehicle-panel progress{width:100%;height:8px;margin:10px 0;accent-color:#446448}
+.vehicle-panel p{margin:7px 0 0}
+.master-error{color:#8c3524}
+@media(max-width:780px){.version-select select{max-width:116px}.master-tools .button{padding-inline:5px;font-size:.76rem}.master-tools{gap:3px}.vehicle-panel{bottom:44px;left:8px;padding:8px}}
+@media(max-width:460px){.viewport-toolbar:has(.master-tools){flex-wrap:wrap}.viewport-toolbar:has(.master-tools) .toolbar-spacer{min-width:1px}.viewport-toolbar:has(.master-tools) .toolbar-layers{padding-inline:4px}}
+
+@media(max-width:520px){.viewport-toolbar:has(.master-tools){height:auto;min-height:43px;flex-wrap:wrap;padding-block:4px}.viewport-toolbar .master-tools{order:3;width:100%}.workspace-bar:has(.version-select) .workspace-title{min-width:0}.workspace-bar:has(.version-select) .workspace-title h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}

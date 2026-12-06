@@ -32,7 +32,7 @@ export default function Explorer({farm,selected,select,add}:{farm:Farm;selected:
     return <div key={o.id}>
       <div className={`tree-row ${selected===o.id?'tree-selected':''} ${o.visible?'':'tree-hidden'}`} style={{paddingLeft:5+nesting*12}}>
         {slots?.length&&!q?<button type="button" className="tree-toggle" aria-label={expanded?'Collapse '+o.name:'Expand '+o.name} aria-expanded={expanded} onClick={()=>toggle(branches,setBranches,o.id)}>{expanded?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</button>:<span className="tree-toggle"/>}
-        <button className="tree-select" aria-pressed={selected===o.id} onClick={()=>select(o.id)}><ObjectIcon kind={o.kind}/><span>{o.name}</span></button>
+        <button className="tree-select" data-object-id={o.id} aria-pressed={selected===o.id} onClick={()=>select(o.id)}><ObjectIcon kind={o.kind}/><span>{o.name}</span></button>
       </div>
       {expanded&&!q&&primary?.map(c=>simple(c,nesting+1))}
       {expanded&&!q&&secondary.length>0&&<div className="tree-secondary">

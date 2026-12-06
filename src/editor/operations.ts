@@ -1,6 +1,9 @@
-import {baseline, descendants} from '../data/model'
+import {descendants} from '../data/model'
+import {designBaseline} from '../data/versions'
+import {cornerIds,rebuildSite} from '../data/site'
 import {materials, type Farm, type Kind, type Object3} from '../types/farm'
 export const library = {
+  crop: {name:'Fodder plot',width:16,length:12,height:1,color:'#608048',material:'Compacted earth',crop:'Berseem',rowSpacing:2.2,irrigation:'Drip'},
   pen: {name:'Goat pen', width:12, length:10, height:4, color:'#737953', material:'Aluminium mesh',variant:'outdoor'},
   chicken: {name:'Chicken enclosure',width:10,length:8,height:5,color:'#907651',material:'Aluminium mesh'},
   room: {name:'Utility room',width:10,length:10,height:8,color:'#c1b290',material:'Insulated panel'},
@@ -22,13 +25,28 @@ export type LibraryKind = keyof typeof library
 const idFor = (kind: string) => `${kind.toUpperCase()}-${crypto.randomUUID().slice(0,8).toUpperCase()}`
 export function newObject(kind: LibraryKind, anchor?:Object3): Object3 {
   const p = library[kind]
-  return {id:idFor(kind),kind,zone:anchor?.zone??'Site & access',parentId:anchor?.parentId,x:(anchor?.x??0)+3,z:(anchor?.z??0)+3,elevation:anchor?.elevation??0,rotation:0,visible:true,locked:false, footprint:['room','store','pen','chicken','tank'].includes(kind) && !anchor?.parentId,...p}
+  return {id:idFor(kind),kind,zone:kind==='crop'?'Fodder cultivation':anchor?.zone??'Site & access',parentId:anchor?.parentId,x:(anchor?.x??0)+3,z:(anchor?.z??0)+3,elevation:anchor?.elevation??0,rotation:0,visible:true,locked:false, footprint:['room','store','pen','chicken','tank'].includes(kind) && !anchor?.parentId,...p}
 }
 export function updateObject(farm: Farm, id: string, patch: Partial<Object3>): Farm {
   const original = farm.objects.find(o=>o.id===id)
   if (!original) throw Error('Select an object first.')
   if (original.locked && Object.keys(patch).some(key=>!['locked','visible'].includes(key))) throw Error('Unlock this object before editing.')
   const o = {...original,...patch,id:original.id}
+  if(o.kind==='drain'&&o.slope!==undefined&&(!Number.isFinite(o.slope)||o.slope<0||o.slope>.1))throw Error('Use a nonnegative drainage fall up to 10%.')
+  if(o.kind==='crop'){
+    const assumptions=[o.yieldPerCut,o.cutsPerYear,o.dryMatterPercent]
+    if(assumptions.some(n=>n!==undefined&&(!Number.isFinite(n)||n<=0))||(o.dryMatterPercent??0)>100||(o.cutsPerYear??0)>365)throw Error('Use positive yield assumptions, up to 365 cuts and 100% dry matter.')
+  }
+  if(o.kind==='crop'&&(!Number.isFinite(o.rowSpacing)||o.rowSpacing!<.5||o.rowSpacing!>40))throw Error('Use a crop row spacing from 0.5 to 40 ft.')
+  if(o.kind==='vehicle'&&(!(o.wheelbase&&o.wheelbase<o.length)||!(o.turnRadius&&o.turnRadius>=o.wheelbase&&o.turnRadius<150)))throw Error('Use a wheelbase shorter than the vehicle and a turning radius at least as long as the wheelbase.')
+  if(farm.site&&o.kind==='corner'&&(patch.x!==undefined||patch.z!==undefined)){
+    const index=cornerIds.findIndex(corner=>corner===id)
+    if(index>=0){
+      const corners=structuredClone(farm.site.corners)
+      corners[index]={x:o.x,z:o.z}
+      return rebuildSite(farm,{...farm.site,corners})
+    }
+  }
   if ([o.x,o.z,o.elevation,o.rotation,o.width,o.length,o.height].some(v=>!Number.isFinite(v)||Math.abs(v)>10000) || Math.min(o.width,o.length,o.height)<.05) throw Error('Enter valid dimensions of at least 0.05 ft.')
   if (!o.name.trim() || o.name.length>150 || !materials.includes(o.material) || !/^#[0-9a-f]{6}$/i.test(o.color)) throw Error('Check the name, material and colour.')
   if (o.kind==='ramp' && o.rise !== undefined) {
@@ -61,22 +79,25 @@ export function updateObject(farm: Farm, id: string, patch: Partial<Object3>): F
       width:spanning?item.width*(perpendicular?scale.z:scale.x):item.width,
       length:spanning?item.length*(perpendicular?scale.x:scale.z):item.length,revision:'Working draft'}
   })
-  return {...farm,objects}
+  const next={...farm,objects}
+  return farm.site&&['GATE-001','GATE-AG-001','ENTRY-001','ENTRY-AG-001','DIVIDER-GATE-001'].includes(id)
+    ?rebuildSite(next,farm.site):next
 }
 export function duplicate(farm: Farm,id:string) {
   const group = descendants(id,farm)
   const objects=farm.objects.filter(o=>group.has(o.id))
   const root=objects.find(o=>o.id===id)
-  if(!root || root.locked || ['site','road'].includes(root.kind)) throw Error('Unlock or select an editable object first.')
+  if(!root || root.locked || ['site','road','parcel','corner'].includes(root.kind)) throw Error('Unlock or select an editable object first.')
   const ids=new Map(objects.map(o=>[o.id,idFor(o.kind)]))
   return objects.map(o=>({...o,id:ids.get(o.id)!,parentId:ids.get(o.parentId??'')??o.parentId,related:o.related?.map(r=>ids.get(r)??r),...(o.id===id?{name:o.name+' copy',x:o.x+3,z:o.z+3}:{}),locked:false}))
 }
 export function resetObject(farm:Farm,id:string):Farm {
-  const base=baseline.objects.find(o=>o.id===id)
+  const base=designBaseline(farm).objects.find(o=>o.id===id)
   if(!base) throw Error('This component has no baseline version.')
   const current=farm.objects.find(o=>o.id===id)
   if(current?.locked) throw Error('Unlock this object before editing.')
   if(base.parentId && !farm.objects.some(o=>o.id===base.parentId)) throw Error('Restore the parent assembly first.')
+  if(farm.site&&base.kind==='corner')return updateObject(farm,id,{x:base.x,z:base.z})
   const synced = updateObject(farm,id,{width:base.width,length:base.length,height:base.height})
   return {...farm,objects:synced.objects.map(o=>o.id===id?base:o)}
 }
