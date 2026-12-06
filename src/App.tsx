@@ -1,0 +1,304 @@
+import type {Object3D} from 'three'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
+import {
+  ArrowUpRight,Box,Check,ChevronDown,Clipboard,CloudRain,Command,Compass,Download,Focus,
+  History,Layers3,MapPin,Maximize,Minimize,Minus,MousePointer2,Move,PanelLeft,PanelRight,Plus,Redo2,RotateCcw,
+  RotateCw,Save,Scaling,ScanLine,Send,SlidersHorizontal,Snowflake,Sprout,Sun,TriangleAlert,Undo2,X
+} from 'lucide-react'
+import Explorer from './components/Explorer'
+import Inspector from './components/Inspector'
+import {Dialog,Exports,Revisions,Validation} from './components/Dialogs'
+import {presets,type Preset} from './scene/settings'
+import type {CameraRequest,Inspection,Manipulation,RenderHandle} from './scene/Scene'
+import {baseline,byId,descendants,importFarm,world} from './data/model'
+import {duplicate,newObject,resetObject,updateObject,type LibraryKind} from './editor/operations'
+import {parseCommand} from './commands/parse'
+import {useWorkspace} from './store/workspace'
+import {layers,type Layer,type Object3,type Quality,type Season} from './types/farm'
+import {context,copyText,download,json} from './utils/download'
+import {areas,capacities,validate} from './validation/checks'
+import {number} from './utils/measure'
+
+const Scene=lazy(()=>import('./scene/Scene'))
+const defaultInspection:Inspection={hidden:[],cutaway:false,section:false,isolate:false,dimensions:false,waste:false,expansion:false,curtain:-1}
+const seasons=[['Summer',Sun],['Winter',Snowflake],['Monsoon',CloudRain]] as const
+const transforms=[['Select',MousePointer2],['Move',Move],['Rotate',RotateCw],['Resize',Scaling]] as const
+type Overlay='views'|'layers'|'quality'|null
+type DialogType='revisions'|'validation'|'exports'|'remove'|'reset'|'project'|null
+
+function Tool({title,active,disabled,onClick,children}:{title:string;active?:boolean;disabled?:boolean;onClick:()=>void;children:ReactNode}){
+  return <button className={`icon-button ${active?'tool-active':''}`} title={title} aria-label={title} aria-pressed={active===undefined?undefined:active} disabled={disabled} onClick={onClick}>{children}</button>
+}
+function Logo(){return <div className="logo-mark" aria-hidden="true"><Sprout size={27} strokeWidth={1.35}/></div>}
+export default function App(){
+  const ws=useWorkspace()
+  const selected=ws.farm.objects.find(o=>o.id===ws.selected)
+  const revision=ws.revisions.find(r=>r.id===ws.current)
+  const revisionLabel=revision?.name??(ws.farm===baseline?'Baseline 1.0':'Working draft')
+  const findings=useMemo(()=>validate(ws.farm),[ws.farm])
+  const conflicts=findings.filter(f=>f.level==='conflict').length
+  const area=useMemo(()=>areas(ws.farm),[ws.farm])
+  const stats=useMemo(()=>capacities(ws.farm),[ws.farm])
+  const [season,setSeason]=useState<Season>('Summer')
+  const [quality,setQuality]=useState<Quality>(()=>window.matchMedia('(pointer: coarse)').matches?'Low':'Medium')
+  const [inspection,setInspection]=useState(defaultInspection)
+  const [preset,setPreset]=useState<Preset>('Aerial overview')
+  const [camera,setCamera]=useState<CameraRequest>({key:0,mode:'Aerial overview'})
+  const [ortho,setOrtho]=useState(false)
+  const [mode,setMode]=useState<Manipulation>('Select')
+  const [overlay,setOverlay]=useState<Overlay>(null)
+  const [dialog,setDialog]=useState<DialogType>(null)
+  const [drawer,setDrawer]=useState<'objects'|'properties'|null>(null)
+  const [zoom,setZoom]=useState(50)
+  const [zoomKey,setZoomKey]=useState(0)
+  const [command,setCommand]=useState('')
+  const [feedback,setFeedback]=useState<{message:string;bad?:boolean}|null>(null)
+  const [toast,setToast]=useState<{message:string;bad?:boolean}|null>(null)
+  const [fullscreen,setFullscreen]=useState(false)
+  const [pointerMode,setPointerMode]=useState<'orbit'|'pan'>('orbit')
+  const handle=useRef<RenderHandle>(null)
+  const view=useRef<HTMLDivElement>(null)
+  const file=useRef<HTMLInputElement>(null)
+  const commands=useRef<HTMLInputElement>(null)
+  const nextNotice=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
+  const notify=(message:string,bad=false)=>{
+    clearTimeout(nextNotice.current)
+    setToast({message,bad})
+    nextNotice.current=setTimeout(()=>setToast(null),3800)
+  }
+  const errorMessage=(error:unknown)=>error instanceof Error?error.message:'The operation could not be completed.'
+  const launch=(m:CameraRequest['mode'])=>{
+    if(presets.includes(m as Preset))setPreset(m as Preset)
+    if(m==='Waste inspection')setInspection(i=>({...i,waste:true,cutaway:true}))
+    setCamera(c=>({key:c.key+1,mode:m}))
+    setOverlay(null)
+  }
+  const choose=(id:string|null)=>{ws.select(id);if(!id)setMode('Select')}
+  const focus=(id:string)=>{choose(id);launch('Focus selection');setDrawer(null)}
+  const setLayer=(layer:Layer)=>{
+    setInspection(i=>({...i,hidden:i.hidden.includes(layer)?i.hidden.filter(l=>l!==layer):[...i.hidden,layer]}))
+  }
+  const edit=(id:string,patch:Partial<Object3>)=>{
+    try{
+      const fresh=useWorkspace.getState()
+      const o=fresh.farm.objects.find(o=>o.id===id)
+      fresh.commit(updateObject(fresh.farm,id,patch),`Edited · ${o?.name??id}`)
+      return true
+    }catch(e){notify(errorMessage(e),true);return false}
+  }
+  const add=(kind:LibraryKind)=>{
+    const o=newObject(kind,selected)
+    ws.commit({...ws.farm,objects:[...ws.farm.objects,o]},`Added · ${o.name}`,o.id)
+    notify(`Added ${o.name}`)
+  }
+  const makeCopy=()=>{
+    if(!selected)throw Error('Select an editable component first.')
+    const group=duplicate(ws.farm,selected.id)
+    ws.commit({...ws.farm,objects:[...ws.farm.objects,...group]},`Duplicated · ${selected.name}`,group.find(o=>o.name===selected.name+' copy')?.id)
+  }
+  const reset=()=>{
+    if(!selected)throw Error('Select an editable component first.')
+    ws.commit(resetObject(ws.farm,selected.id),`Reset · ${selected.name}`)
+  }
+  const remove=()=>{
+    if(!selected||selected.locked||['site','road'].includes(selected.kind))throw Error('Select an unlocked component that can be removed.')
+    const ids=descendants(selected.id,ws.farm)
+    ws.commit({...ws.farm,objects:ws.farm.objects.filter(o=>!ids.has(o.id))},`Removed · ${selected.name}`,null)
+    setMode('Select')
+  }
+  const copy=async(request=false)=>{
+    try{
+      const selection=selected?context(ws.farm,selected,revisionLabel):null
+      if(!selection&&!request)throw Error('Select a component first.')
+      const payload=request?{request:command.trim(),selection,revision:revisionLabel}:selection
+      if(request&&!command.trim())throw Error('Write your edit request first.')
+      await copyText(JSON.stringify(payload,null,2))
+      notify(request?'Edit request copied for Codex':'Selection context copied')
+    }catch(e){notify(errorMessage(e),true)}
+  }
+  const performCommand=()=>{
+    try{
+      const parent=selected?.parentId?byId(ws.farm).get(selected.parentId):null
+      const parsed=parseCommand(command,selected,parent?world(parent,byId(ws.farm)).rotation:0)
+      switch(parsed.action){
+        case 'add':add(parsed.kind);break
+        case 'duplicate':makeCopy();break
+        case 'reset':reset();break
+        case 'remove':setDialog('remove');setFeedback(null);return
+        case 'update':
+          if(!selected)throw Error('Select a component first.')
+          ws.commit(updateObject(ws.farm,selected.id,parsed.patch),`Command · ${command.trim()}`)
+          break
+      }
+      setFeedback({message:'Command applied.'})
+      setCommand('')
+    }catch(e){setFeedback({message:errorMessage(e),bad:true})}
+  }
+  const fit=()=>launch('Fit farm')
+  const zoomTo=(n:number)=>{setZoom(Math.max(0,Math.min(100,n)));setZoomKey(k=>k+1)}
+  const full=async()=>{
+    try{
+      if(document.fullscreenElement){await document.exitFullscreen();return}
+      if(fullscreen){setFullscreen(false);return}
+      if(view.current?.requestFullscreen)await view.current.requestFullscreen()
+      else setFullscreen(true)
+    }catch{setFullscreen(f=>!f)}
+  }
+  const exportAction=async(id:string)=>{
+    try{
+      if(id==='import'){file.current?.click();return}
+      if(id==='project')json('niyyah-farms-project.json',ws.farm)
+      if(id==='selection'&&selected)json(`${selected.id}.json`,context(ws.farm,selected,revisionLabel))
+      if(id==='summary'){
+        const csv=(value:string|number)=>'"'+String(value).replaceAll('"','""')+'"'
+        const rows=[['ID','Name','Zone','Width (ft)','Length (ft)','Height (ft)','Elevation (ft)','Area (ft²)'],...ws.farm.objects.map(o=>[o.id,o.name,o.zone,o.width,o.length,o.height,world(o,byId(ws.farm)).elevation,o.width*o.length])]
+        download('niyyah-farms-schedule.csv',new Blob([rows.map(row=>row.map(csv).join(',')).join('\n')],{type:'text/csv'}))
+      }
+      if(id==='png'){
+        const renderer=handle.current?.gl
+        if(!renderer)throw Error('Wait for the 3D view to finish loading.')
+        const image=await new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve))
+        if(!image)throw Error('The viewport capture could not be created.')
+        download('niyyah-farms-view.png',image)
+      }
+      if(id==='glb'){
+        const geometry=handle.current?.geometry
+        if(!geometry)throw Error('Wait for the 3D view to finish loading.')
+        const [{GLTFExporter},T]=await Promise.all([import('three/addons/exporters/GLTFExporter.js'),import('three')])
+        const clone=geometry.clone()
+        const overlay:Object3D[]=[]
+        clone.traverse(child=>{if(child.userData.editorOverlay)overlay.push(child)})
+        overlay.forEach(child=>child.removeFromParent())
+        const scene=new T.Scene()
+        const conversion=new T.Group()
+        conversion.scale.setScalar(.3048)
+        conversion.add(clone)
+        scene.add(conversion)
+        const result=await new GLTFExporter().parseAsync(scene,{binary:true,onlyVisible:true})
+        if(!(result instanceof ArrayBuffer))throw Error('Binary export failed.')
+        download('niyyah-farms-visible.glb',new Blob([result],{type:'model/gltf-binary'}))
+      }
+      setDialog(null)
+      notify('Export ready')
+    }catch(e){notify(errorMessage(e),true)}
+  }
+
+  useEffect(()=>{
+    const fullChange=()=>setFullscreen(!!document.fullscreenElement)
+    const storage=()=>notify('Browser storage is unavailable or full. Export the project to keep your edits.',true)
+    const shortcut=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'){setOverlay(null);setDrawer(null);if(!document.fullscreenElement)setFullscreen(false)}
+      if(e.target instanceof HTMLElement&&['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
+        e.preventDefault()
+        if(e.shiftKey)useWorkspace.getState().redo();else useWorkspace.getState().undo()
+      }
+      if(e.key==='/'){e.preventDefault();commands.current?.focus()}
+    }
+    window.addEventListener('keydown',shortcut)
+    document.addEventListener('fullscreenchange',fullChange)
+    window.addEventListener('niyyah-storage-error',storage)
+    return ()=>{
+      window.removeEventListener('keydown',shortcut)
+      document.removeEventListener('fullscreenchange',fullChange)
+      window.removeEventListener('niyyah-storage-error',storage)
+      clearTimeout(nextNotice.current)
+    }
+  },[])
+  return <div className="app">
+    <header className="brandbar">
+      <button className="brand" onClick={()=>setDialog('project')} aria-label="Niyyah Farms project information"><Logo/><span><strong>Niyyah Farms</strong><small>ARCHITECTURAL DESIGN STUDIO</small></span></button>
+      <div className="brand-right"><span className="brand-location"><MapPin size={15}/> Ghazipur, Uttar Pradesh</span><span className="brand-divider"/><span className="owner"><span className="owner-icon">JK</span><span><strong>Jasim Khan</strong><small>Owner & Founder</small></span></span></div>
+    </header>
+    <div className="workspace-bar">
+      <div className="workspace-title"><span className="workspace-icon"><Box size={20}/></span><div><h1>Farm workspace</h1><p>Site plan & livestock facilities</p></div></div>
+      <div className="workspace-actions">
+        <button className="button status-button" onClick={()=>setDialog('revisions')}><span className={`status-dot ${revision?.approved?'approved':''}`}/><span>{revisionLabel}</span></button>
+        <button className="button outline-action" aria-label="Revisions" onClick={()=>setDialog('revisions')}><History size={16}/><span>Revisions</span></button>
+        <button className="button outline-action" aria-label="Export" onClick={()=>setDialog('exports')}><Download size={16}/><span>Export</span></button>
+        <button className="button primary save-button" aria-label="Save revision" onClick={()=>setDialog('revisions')}><Save size={16}/><span>Save revision</span></button>
+      </div>
+    </div>
+    <div className="mobile-bar"><button className={`button ${drawer==='objects'?'tool-active':''}`} onClick={()=>setDrawer(drawer==='objects'?null:'objects')}><PanelLeft size={17}/> Components</button><button className={`button ${drawer==='properties'?'tool-active':''}`} onClick={()=>setDrawer(drawer==='properties'?null:'properties')}><PanelRight size={17}/> Properties</button></div>
+    <main className="main">
+      {drawer&&<button className="drawer-backdrop" aria-label="Close panel" onClick={()=>setDrawer(null)}/>}
+      <aside className={`left-panel ${drawer==='objects'?'drawer-open':''}`} aria-label="Project explorer"><Explorer farm={ws.farm} selected={ws.selected} select={id=>{choose(id);if(drawer)setDrawer('properties')}} add={add}/></aside>
+      <div className="studio">
+        <div className="viewport-toolbar">
+          <div className="tool-group" aria-label="Edit tools">{transforms.map(([m,Icon])=><Tool key={m} title={m} active={mode===m} disabled={m!=='Select'&&(!selected||selected.locked)} onClick={()=>setMode(m)}><Icon size={17}/></Tool>)}</div>
+          <div className="tool-separator"/>
+          <div className="tool-group"><Tool title="Undo" disabled={!ws.past.length} onClick={ws.undo}><Undo2 size={17}/></Tool><Tool title="Redo" disabled={!ws.future.length} onClick={ws.redo}><Redo2 size={17}/></Tool></div>
+          <div className="toolbar-spacer"/>
+          <button className={`button toolbar-layers ${overlay==='layers'?'tool-active':''}`} aria-expanded={overlay==='layers'} onClick={()=>setOverlay(overlay==='layers'?null:'layers')}><Layers3 size={16}/><span>Layers</span><ChevronDown size={13}/></button>
+          <button className={`button toolbar-layers ${overlay==='views'?'tool-active':''}`} aria-expanded={overlay==='views'} onClick={()=>setOverlay(overlay==='views'?null:'views')}><Compass size={16}/><span>Views</span><ChevronDown size={13}/></button>
+        </div>
+        <div className={`viewport ${fullscreen?'viewport-expanded':''}`} ref={view}>
+          <div className="canvas-container"><Suspense fallback={<div className="graphics-message"><strong>Loading 3D model</strong><span>Preparing the site and architectural components…</span></div>}>
+            <Scene farm={ws.farm} selected={ws.selected} select={choose} update={edit} inspection={inspection} season={season} quality={quality} camera={camera} ortho={ortho} zoom={zoom} zoomKey={zoomKey} syncZoom={setZoom} mode={mode} handle={handle} pan={pointerMode==='pan'}/>
+          </Suspense></div>
+          <div className="view-top">
+            <div className="view-label"><span className="view-label-mark"><Box size={15}/></span><div><strong>3D site model</strong><small>{ortho?'Orthographic':preset}</small></div></div>
+            <div className="season-controls" aria-label="Season mode">{seasons.map(([s,Icon])=><button key={s} aria-pressed={season===s} onClick={()=>setSeason(s)}><Icon size={15}/><span>{s}</span></button>)}</div>
+          </div>
+          <div className="view-right">
+            <div className="camera-buttons">
+              <Tool title="Fit entire farm" onClick={fit}><ScanLine size={18}/></Tool>
+              <Tool title="Focus selection" disabled={!selected} onClick={()=>launch('Focus selection')}><Focus size={17}/></Tool>
+              <Tool title={pointerMode==='pan'?'Use orbit drag':'Use pan drag'} active={pointerMode==='pan'} onClick={()=>setPointerMode(m=>m==='pan'?'orbit':'pan')}><Move size={17}/></Tool>
+              <Tool title={fullscreen?'Exit full screen':'Full screen'} onClick={()=>void full()}>{fullscreen?<Minimize size={17}/>:<Maximize size={17}/>}</Tool>
+            </div>
+            <div className="camera-buttons zoom-buttons">
+              <Tool title="Zoom in" onClick={()=>zoomTo(zoom+9)}><Plus size={18}/></Tool>
+              <input type="range" min="0" max="100" value={zoom} aria-label="Camera zoom" onChange={e=>zoomTo(Number(e.target.value))}/>
+              <Tool title="Zoom out" onClick={()=>zoomTo(zoom-9)}><Minus size={18}/></Tool>
+            </div>
+          </div>
+          <div className="view-bottom">
+            <div className="north-widget" title="Jump to top view"><button onClick={()=>launch('Top view')} aria-label="Top view"><span>N</span><Compass size={28} strokeWidth={1.4}/></button></div>
+            <div className="view-bottom-tools"><button className="button viewport-badge" onClick={()=>setOverlay(overlay==='quality'?null:'quality')} aria-expanded={overlay==='quality'}><SlidersHorizontal size={14}/>{quality}<ChevronDown size={12}/></button><button className="button viewport-badge" onClick={()=>setOrtho(!ortho)} title="Switch camera projection"><Box size={14}/><span>{ortho?'Orthographic':'Perspective'}</span></button></div>
+          </div>
+          {inspection.waste&&<div className="waste-legend"><span>Waste flows</span>{[['Solids','#b77a32'],['Urine','#e7b845'],['Litter','#9e5b40'],['Wash water','#a17bc5'],['Rainwater','#4cace4']].map(([label,c])=><span key={label}><b style={{background:c}}/>{label}</span>)}</div>}
+          {overlay&&<div className={`view-popover popover-${overlay}`}>
+            <header><strong>{overlay==='layers'?'Model layers':overlay==='views'?'Camera views':'Graphics quality'}</strong><Tool title="Close controls" onClick={()=>setOverlay(null)}><X size={16}/></Tool></header>
+            {overlay==='views'&&<div className="popover-items">{presets.map(p=><button className={preset===p?'active':''} key={p} onClick={()=>launch(p)}><span>{p}</span>{preset===p&&<Check size={15}/>}</button>)}<button onClick={()=>launch('Aerial overview')}><span>Reset camera</span><RotateCcw size={14}/></button></div>}
+            {overlay==='quality'&&<div className="popover-items">{(['Low','Medium','High'] as const).map(q=><button key={q} className={quality===q?'active':''} onClick={()=>{setQuality(q);setOverlay(null)}}><span>{q}</span>{quality===q&&<Check size={16}/>}</button>)}</div>}
+            {overlay==='layers'&&<div className="layer-options">
+              <div className="layer-grid">{layers.map(layer=><label key={layer}><input type="checkbox" checked={!inspection.hidden.includes(layer)} onChange={()=>setLayer(layer)}/>{layer}</label>)}</div>
+              <label className="curtain-slider"><span>Curtain deployment {inspection.curtain<0?'· Auto':`· ${inspection.curtain}%`}</span><input type="range" min="-1" max="100" value={inspection.curtain} onChange={e=>setInspection(i=>({...i,curtain:Number(e.target.value)}))}/></label>
+              <div className="layer-grid layer-advanced">
+                {([['dimensions','Dimensions'],['section','Cross-section'],['cutaway','Cutaway'],['waste','Waste flows'],['isolate','Isolate selection'],['expansion','Future expansion']] as const).map(([k,label])=><label key={k}><input type="checkbox" disabled={k==='isolate'&&!selected} checked={inspection[k]} onChange={()=>{setInspection(i=>({...i,[k]:!i[k]}));if(k==='expansion')launch('Aerial overview')}}/>{label}</label>)}
+              </div><button className="button" onClick={()=>setInspection(defaultInspection)}>Show all layers</button>
+            </div>}
+          </div>}
+        </div>
+        <section className="command-panel">
+          <div className="command-title"><span className="command-icon"><Command size={16}/></span><div><h2>Command editor</h2><p>Apply a local edit or copy a request for Codex.</p></div><button className="button command-copy" onClick={()=>void copy(true)}><Clipboard size={15}/><span>Copy for Codex</span></button></div>
+          <form className="command-form" onSubmit={e=>{e.preventDefault();performCommand()}}><input value={command} ref={commands} aria-label="Edit command" onChange={e=>{setCommand(e.target.value);setFeedback(null)}} placeholder="Try “Increase width by 5 feet”"/><button className="button primary" aria-label="Run command" type="submit" disabled={!command.trim()}><Send size={17}/><span>Run</span></button></form>
+          {feedback&&<p className={`command-feedback ${feedback.bad?'bad':''}`} role="status">{feedback.message}</p>}
+        </section>
+      </div>
+      <aside className={`right-panel ${drawer==='properties'?'drawer-open':''}`} aria-label="Inspector"><Inspector o={selected} farm={ws.farm} findings={findings} edit={edit} deselect={()=>choose(null)} duplicate={()=>{try{makeCopy()}catch(e){notify(errorMessage(e),true)}}} remove={()=>setDialog('remove')} reset={()=>{try{reset()}catch(e){notify(errorMessage(e),true)}}} copy={()=>void copy()}/></aside>
+    </main>
+    <footer className="status-bar">
+      <button className="status-site" onClick={()=>setDialog('project')}><MapPin size={14}/> <span>120 × 60 ft site</span></button><span className="status-tally">{number(area.site)} ft²</span><span className="status-tally status-hide-mobile">{stats.headcount} goats proposed</span>
+      <span className="status-grow"/><span className="concept-tag">Concept design</span><button className="validation-link" title={`${conflicts} geometry conflicts · ${findings.length-conflicts} items for review`} onClick={()=>setDialog('validation')}><TriangleAlert size={15}/><span>Validation</span><b>{findings.length}</b><ArrowUpRight size={13}/></button>
+    </footer>
+    <input ref={file} type="file" accept=".json,application/json" hidden onChange={async e=>{
+      const picked=e.target.files?.[0];e.target.value=''
+      if(!picked)return
+      try{
+        if(picked.size>12_000_000)throw Error('Select a JSON file smaller than 12 MB.')
+        const farm=importFarm(JSON.parse(await picked.text()))
+        ws.commit(farm,`Imported · ${picked.name}`,farm.objects.some(o=>o.id==='SHED-001')?'SHED-001':null)
+        setDialog(null);fit();notify('Project imported')
+      }catch(error){notify(errorMessage(error),true)}
+    }}/>
+    {dialog==='revisions'&&<Dialog title="Design revisions" subtitle="Save, compare and restore browser-local design snapshots." close={()=>setDialog(null)}><Revisions farm={ws.farm} revisions={ws.revisions} history={ws.history} save={(name,approved)=>{ws.save(name,approved);notify(approved?'Approved revision saved locally':'Revision saved locally');setDialog(null)}} restore={r=>{ws.restore(r);setDialog(null);notify(`Restored ${r.name}`)}} exported={r=>json(`niyyah-${r.id.slice(0,8)}.json`,r)} reset={()=>setDialog('reset')}/></Dialog>}
+    {dialog==='validation'&&<Dialog title="Project validation" subtitle="Geometry checks and items for professional assessment." close={()=>setDialog(null)}><Validation farm={ws.farm} findings={findings} focus={id=>{setDialog(null);focus(id)}}/></Dialog>}
+    {dialog==='exports'&&<Dialog title="Import & export" subtitle="Save editable data or share the current model." close={()=>setDialog(null)}><Exports selected={!!selected} action={id=>void exportAction(id)}/></Dialog>}
+    {dialog==='remove'&&<Dialog title="Remove component?" close={()=>setDialog(null)}><div className="dialog-body"><p>Remove <strong>{selected?.name}</strong> and its attached children from the working model. Undo restores the group.</p><div className="dialog-actions"><button className="button" onClick={()=>setDialog(null)}>Cancel</button><button className="button destructive" onClick={()=>{try{remove();setDialog(null)}catch(e){notify(errorMessage(e),true)}}}>Remove component</button></div></div></Dialog>}
+    {dialog==='reset'&&<Dialog title="Restore baseline model?" close={()=>setDialog(null)}><div className="dialog-body"><p>Replace the working model with Baseline 1.0. Saved revisions remain available.</p><div className="dialog-actions"><button className="button" onClick={()=>setDialog(null)}>Cancel</button><button className="button primary" onClick={()=>{ws.commit(baseline,'Reset to baseline','SHED-001');setInspection(defaultInspection);fit();setDialog(null)}}>Restore baseline</button></div></div></Dialog>}
+    {dialog==='project'&&<Dialog title="Niyyah Integrated Livestock Farms" subtitle="Rooted in Purpose. Growing with Care." close={()=>setDialog(null)}><div className="dialog-body"><dl className="data-list zone-list"><div><dt>Owner & Founder</dt><dd>Jasim Khan</dd></div><div><dt>Ownership</dt><dd>Privately owned and self-funded</dd></div><div><dt>Location</dt><dd>Ghazipur, Uttar Pradesh, India</dd></div><div><dt>Site</dt><dd>120 × 60 ft · 7,200 ft²</dd></div><div><dt>Elevation datum</dt><dd>Ground 0 ft · Road +2 ft · Goats +8 ft</dd></div><div><dt>Initial target</dt><dd>100 male goats · Desi chicken ground floor</dd></div><div><dt>Budget target</dt><dd>Approximately ₹10 lakh</dd></div></dl><p className="muted">Concept design for owner review and professional verification before construction.</p></div></Dialog>}
+    {toast&&<div className={`toast ${toast.bad?'toast-bad':''}`} role="status">{toast.bad?<TriangleAlert size={17}/>:<Check size={17}/>}<span>{toast.message}</span><Tool title="Dismiss notification" onClick={()=>setToast(null)}><X size={15}/></Tool></div>}
+  </div>
+}

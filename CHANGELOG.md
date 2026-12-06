@@ -1,0 +1,13 @@
+# Changelog
+
+## Tooling migration
+
+- Moved the app into `interactive-3d-model` and migrated it to the official Vite React TypeScript scaffold. Verified Vite 8.4.1 and React 19.3.1 on Apple Silicon with Node.js 24.20.0.
+
+## 1.0.0 — Owner review build
+
+- Created the canonical Ghazipur site and a parametric two-level steel shed with 179 persistent scene objects, including separate storage, accommodation, waste and utility facilities.
+- Added the 3D editor, camera views, inspection modes, season controls and local command workflow.
+- Added selection context for Codex, revision management, owner approval metadata, import and export.
+- Added geometric checks, illustrative feed and livestock capacity calculations, and model and Chrome tests.
+- Adjusted the concept zoning to clear seven model-detected footprint or path intersections. Recorded remaining welfare, feed, engineering, access and biosecurity review items.
