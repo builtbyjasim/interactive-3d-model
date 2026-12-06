@@ -2,6 +2,7 @@
 
 ## 3.0.1 — Camera navigation and presentation
 
+- Added a separate V3.0.1 selector entry that shares the V3.0 scene and retains the original V3.0 controls.
 - Added clickable exterior and interior viewpoints, hold-to-move camera controls and temporary interior visibility.
 - Added an eye-level walkthrough with keyboard and touchscreen controls, surface following and collision checks.
 - Added a full-viewport presentation mode and a controllable 15-stop V3.0 farm tour.

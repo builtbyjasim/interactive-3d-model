@@ -236,7 +236,7 @@ test('V2.2 waste estimates require supported assumptions and update with editabl
 })
 
 test('V3 preserves the site and connects two independently editable, non-overlapping livestock wings',()=>{
-  const scene=repositoryVersions[0]
+  const scene=repositoryVersions.find(version=>version.id==='v3.0')!
   const farm=importFarm(scene.farm)
   const map=byId(farm)
   assert.equal(scene.id,'v3.0')
@@ -273,4 +273,19 @@ test('V3 links water geometry and separates occupancy, area and entered demand',
   assert.equal(p.dryDemand,660)
   assert.equal(wastePlan({...updated,wasteAssumptions:{goatSolidsKg:1}})?.outputs[0].daily,20)
   assert.throws(()=>importFarm({...updated,planning:{currentGoats:120,targetGoats:100}}))
+})
+
+test('V3.0.1 is selectable separately and round-trips without creating a new architectural snapshot',()=>{
+  const viewer=repositoryVersions[0]
+  const original=repositoryVersions.find(version=>version.id==='v3.0')!
+  assert.equal(viewer.id,'v3.0.1')
+  assert.equal(viewer.parentId,original.id)
+  assert.equal(viewer.farm.designId,original.farm.designId)
+  assert.equal(original.farm.viewerVersion,undefined)
+  assert.equal(viewer.farm.viewerVersion,'3.0.1')
+  assert.equal(viewer.farm.objects,original.farm.objects)
+  assert.equal(sceneFileFor(viewer.farm),sceneFileFor(original.farm))
+  const draft=importFarm(JSON.parse(JSON.stringify(updateObject(viewer.farm,'BOREWELL-001',{x:-42}))))
+  assert.equal(designBaseline(draft),viewer.farm)
+  assert.equal(byId(draft).get('BOREWELL-001')?.x,-42)
 })

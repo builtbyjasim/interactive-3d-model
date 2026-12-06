@@ -88,7 +88,8 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
     let target=new T.Vector3(0,1,10),position=new T.Vector3(79,87,108)
     const aspect=size.width/Math.max(1,size.height)
     const fit=aspect<1.2?Math.min(1.62,1+(1.2-aspect)*.65):1
-    const visit=facilityViews.find(v=>v.mode===mode&&m.has(v.id))
+    const versionedViewer=newest.current.farm.viewerVersion==='3.0.1'
+    const visit=versionedViewer?facilityViews.find(v=>v.mode===mode&&m.has(v.id)):undefined
     if(visit){
       const o=pose(visit.id,[0,0,0])
       const offset=(x:number,y:number,z:number)=>new T.Vector3(x,y,z).applyAxisAngle(new T.Vector3(0,1,0),o.rotation).add(o.pos)
@@ -189,7 +190,7 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
     const zoomTo=object instanceof T.OrthographicCamera
       ?T.MathUtils.clamp(size.height/(visit?.floor==='room'||mode.includes('interior')?24:Math.max(19,distance*.79)),2,28):1
     zoomBase.current=object instanceof T.OrthographicCamera?zoomTo:distance
-    if(!initialized.current||liveCamera.current!==object||duration===0){
+    if(!versionedViewer||!initialized.current||liveCamera.current!==object||duration===0){
       transition.current=null
       object.position.copy(position)
       c.target.copy(target)

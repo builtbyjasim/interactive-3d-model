@@ -23,7 +23,7 @@ Open Vite’s printed Local URL. For a static build run `npm run build`, then `n
 
 ## Review the design
 
-- Open **Camera navigation** inside the viewport. **Exterior** and **Interiors** offer direct views. **Move camera** provides click and hold rotation, tilt, pan and zoom.
+- Select **V3.0.1 — Camera Navigation & Presentation** to use the new viewer on the V3.0 layout. Select **V3.0** for the original controls. Open **Camera navigation** inside the viewport. **Exterior** and **Interiors** offer direct views. **Move camera** provides click and hold rotation, tilt, pan and zoom.
 - Open **Walkthrough**, choose a starting point, then use the on-screen controls or WASD and arrow keys. Modeled surfaces support the camera at eye level. Barriers and unsupported drops limit movement. Use a starting point when a closed gate or an incomplete threshold separates two spaces.
 - **Presentation** expands the 3D viewport and keeps navigation, season and label controls. **Start Farm Tour** runs through 15 stops with playback, step and speed controls. Escape exits walkthrough or presentation.
 

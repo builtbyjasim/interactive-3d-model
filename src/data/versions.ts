@@ -33,11 +33,12 @@ export const roadsideVersionId='v2.0'
 export const verticalVersionId='v2.1'
 export const refinedVersionId='v2.2'
 export const reverseVersionId='v3.0'
+export const viewerVersionId='v3.0.1'
 export const repositoryVersions:readonly Revision[]=freeze(registry.map(entry=>{
   const farm=scenes[entry.sceneFile]
   if(!farm||entry.sceneSchema!==farm.schema)throw Error(`Invalid scene registry entry ${entry.id}.`)
-  return {...entry,farm}
+  return {...entry,farm:entry.id===viewerVersionId?{...farm,viewerVersion:'3.0.1' as const}:farm}
 }))
-export const sourceDesignId=(farm:Farm)=>farm.schema===1?originalVersionId:farm.designId===reverseVersionId?reverseVersionId:farm.designId===refinedVersionId?refinedVersionId:farm.designId===verticalVersionId?verticalVersionId:roadsideVersionId
+export const sourceDesignId=(farm:Farm)=>farm.schema===1?originalVersionId:farm.designId===reverseVersionId?(farm.viewerVersion==='3.0.1'?viewerVersionId:reverseVersionId):farm.designId===refinedVersionId?refinedVersionId:farm.designId===verticalVersionId?verticalVersionId:roadsideVersionId
 export const designBaseline=(farm:Farm)=>repositoryVersions.find(r=>r.id===sourceDesignId(farm))!.farm
 export const sceneFileFor=(farm:Farm)=>registry.find(r=>r.id===sourceDesignId(farm))!.sceneFile

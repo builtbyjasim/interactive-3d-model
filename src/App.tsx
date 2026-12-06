@@ -1,3 +1,4 @@
+import {version as appVersion} from '../package.json'
 import CameraNavigation,{clearCameraInput,useWalkKeys} from './components/CameraNavigation'
 import FarmTour,{useFarmTour} from './components/FarmTour'
 import {FarmPlanning,yardModes,type YardMode} from './components/FarmPlanning'
@@ -50,6 +51,7 @@ export default function App(){
   const sourceVersion=versions.find(r=>r.id===ws.baseId)
   const revisionLabel=revision?.name??`Draft · ${sourceVersion?.name??ws.farm.label}`
   const reverse=ws.farm.designId===reverseVersionId
+  const versionedViewer=ws.farm.viewerVersion==='3.0.1'
   const refined=reverse||ws.farm.designId===refinedVersionId
   const [yardMode,setYardMode]=useState<YardMode>(yardModes[0])
   const [yardCleared,setYardCleared]=useState(false)
@@ -91,9 +93,11 @@ export default function App(){
   const [feedback,setFeedback]=useState<{message:string;bad?:boolean}|null>(null)
   const [toast,setToast]=useState<{message:string;bad?:boolean}|null>(null)
   const [fullscreen,setFullscreen]=useState(false)
-  const [presenting,setPresenting]=useState(false)
+  const [presentationActive,setPresenting]=useState(false)
+  const presenting=versionedViewer&&presentationActive
   const [navigationOpen,setNavigationOpen]=useState(false)
-  const [walkStart,setWalkStart]=useState<(WalkStart&{key:number})|null>(null)
+  const [walkSession,setWalkStart]=useState<(WalkStart&{key:number})|null>(null)
+  const walkStart=versionedViewer?walkSession:null
   const cameraInput=useRef<CameraInput>({pulses:[],held:new Map()})
   const [presentationLabels,setPresentationLabels]=useState(true)
   const liveLabels=presenting
@@ -153,6 +157,7 @@ export default function App(){
   },[presenting,walkStart])
   const choose=(id:string|null)=>{ws.select(id);if(!id)setMode('Select')}
   const openVersion=(r:Revision,duplicate=false)=>{
+    setPresenting(false);setNavigationOpen(false)
     if(duplicate)ws.fork(r)
     else ws.restore(r)
     setVehicleOpen(false);setVehiclePlaying(false);setVehicleProgress(0)
@@ -303,13 +308,13 @@ export default function App(){
   const viewName=preset
   return <div className={`app${presenting?' is-presenting':''}`}>
     <header className="brandbar">
-      <button className="brand" onClick={()=>setDialog('project')} aria-label="Niyyah Farms project information"><Logo/><span><strong>Niyyah Farms</strong><small>ARCHITECTURAL DESIGN STUDIO</small></span></button>
+      <button className="brand" onClick={()=>setDialog('project')} aria-label="Niyyah Farms project information"><Logo/><span><strong>Niyyah Farms</strong><small>ARCHITECTURAL DESIGN STUDIO · APP v{appVersion}</small></span></button>
       <div className="brand-right"><span className="brand-location"><MapPin size={15}/> Ghazipur, Uttar Pradesh</span><span className="brand-divider"/><span className="owner"><span className="owner-icon">JK</span><span><strong>Jasim Khan</strong><small>Owner & Founder</small></span></span></div>
     </header>
     <div className="workspace-bar">
       <div className="workspace-title"><span className="workspace-icon"><Box size={20}/></span><div><h1>Farm workspace</h1><p>Site plan & livestock facilities</p></div></div>
       <div className="workspace-actions">
-        <button className="button outline-action presentation-action" aria-label="Presentation mode" onClick={present}><ScanLine size={16}/><span>Presentation</span></button>
+        {versionedViewer&&<button className="button outline-action presentation-action" aria-label="Presentation mode" onClick={present}><ScanLine size={16}/><span>Presentation</span></button>}
         <label className="version-select" title={revisionLabel}><span className={`status-dot ${revision?.approved?'approved':''}`}/><select aria-label="Design version" value={ws.current??''} onChange={event=>{const picked=versions.find(item=>item.id===event.target.value);if(picked)openVersion(picked)}}>
           {!ws.current&&<option value="">{revisionLabel}</option>}
           {versions.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
@@ -348,15 +353,15 @@ export default function App(){
             <div className="view-label"><span className="view-label-mark"><Box size={15}/></span><div><strong>3D site model</strong><small>{walkStart?'Walkthrough':ortho?'Orthographic':viewName}</small></div></div>
             <div className="season-controls" aria-label="Season mode">{seasons.map(([s,Icon])=><button key={s} aria-pressed={season===s} onClick={()=>setSeason(s)}><Icon size={15}/><span>{s}</span></button>)}</div>
           </div>
-          <CameraNavigation input={cameraInput} available={available} mode={camera.mode} walking={walkStart}
+          {versionedViewer&&<CameraNavigation input={cameraInput} available={available} mode={camera.mode} walking={walkStart}
             open={navigationOpen} setOpen={setNavigationOpen} view={launch} reset={()=>launch(defaultView(ws.farm))}
-            walk={enterWalk} endWalk={endWalk} tourAvailable={reverse} startTour={tour.start} onMotion={()=>{if(tour.state)tour.dismiss()}}/>
+            walk={enterWalk} endWalk={endWalk} tourAvailable={reverse} startTour={tour.start} onMotion={()=>{if(tour.state)tour.dismiss()}}/>}
           {presenting&&<div className="viewer-presentation-tools" data-label-obstacle>
             {refined&&<button type="button" className="button" aria-pressed={presentationLabels}
               onClick={()=>setPresentationLabels(show=>!show)}>Labels</button>}
             <button type="button" className="button" onClick={()=>{setPresenting(false);endWalk()}}><X size={15}/>Exit presentation</button>
           </div>}
-          <FarmTour tour={tour}/>
+          {versionedViewer&&<FarmTour tour={tour}/>}
           <div className={`view-right${walkStart?' viewer-walking':''}`}>
             <div className="camera-buttons">
               <Tool title="Fit entire farm" onClick={fit}><ScanLine size={18}/></Tool>

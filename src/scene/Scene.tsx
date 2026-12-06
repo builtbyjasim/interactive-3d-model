@@ -272,7 +272,7 @@ function World(props:Props){
   const {inspection}=props
   const walking=!!props.walkStart
   const visible=useMemo(()=>{
-    const visit=walking?undefined:facilityViews.find(v=>v.mode===props.camera.mode)
+    const visit=walking||props.farm.viewerVersion!=='3.0.1'?undefined:facilityViews.find(v=>v.mode===props.camera.mode)
     const inside=visit?descendants(visit.id,props.farm):null
     const wing=visit?map.get(visit.id):undefined
     const isolated=!walking&&inspection.isolate&&props.selected?descendants(props.selected,props.farm):null

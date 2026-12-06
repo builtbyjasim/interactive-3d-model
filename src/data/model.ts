@@ -23,12 +23,13 @@ export function descendants(id: string, farm: Farm) {
 }
 export function importFarm(input: unknown): Farm {
   if (!input || typeof input !== 'object') throw Error('Choose a Niyyah Farms project JSON file.')
-  const data = input as {farm?:unknown;schema?:number;label?:string;objects?:unknown[];site?: Farm['site'];wasteAssumptions?:unknown;planning?:unknown}
+  const data = input as {farm?:unknown;schema?:number;label?:string;objects?:unknown[];site?: Farm['site'];wasteAssumptions?:unknown;planning?:unknown;designId?:unknown;viewerVersion?:unknown}
   if (data.farm) return importFarm(data.farm)
   if ((data.schema !== 1 && data.schema !== 2) || typeof data.label !== 'string' || !Array.isArray(data.objects) || data.objects.length > 1500) throw Error('Unsupported scene schema or object count.')
   if(data.schema===2){if(!data.site)throw Error('The roadside site settings are missing.');validateSite(data.site)}
   if(data.wasteAssumptions!==undefined)validateWasteAssumptions(data.wasteAssumptions)
   if(data.planning!==undefined)validatePlanning(data.planning)
+  if(data.viewerVersion!==undefined&&(data.viewerVersion!=='3.0.1'||data.designId!=='v3.0'))throw Error('Unsupported viewer revision.')
   const ids = new Set<string>()
   for (const raw of data.objects) {
     if (!raw || typeof raw !== 'object') throw Error('Invalid scene object.')
