@@ -11,7 +11,9 @@ type Workspace = {
   undo:()=>void; redo:()=>void; save:(name:string,approved:boolean,summary?:string)=>void;
   restore:(revision:Revision)=>void; fork:(revision:Revision)=>void; importVersion:(revision:Revision)=>void;
 }
-const latest=repositoryVersions[0]
+const linkedDesignId=typeof window==='undefined'?null:new URLSearchParams(window.location.search).get('design')
+const publicLink=repositoryVersions.find(revision=>revision.id===linkedDesignId)
+const latest=publicLink??repositoryVersions[0]
 const frame=(s:Workspace,action:string):Snapshot=>({farm:s.farm,current:s.current,baseId:s.baseId,action})
 const matchingSelection=(farm:Farm,id:string|null)=>farm.objects.some(o=>o.id===id)?id:null
 const addHistory=(items:string[],item:string)=>[item,...items].slice(0,60)
@@ -60,7 +62,7 @@ export const useWorkspace=create<Workspace>()(persist((set,get)=>({
     get().restore(snapshot)
   }
 }),{
-  name:'niyyah-farms-studio-v1',version:2,
+  name:publicLink?`niyyah-farms-shared-${publicLink.id}`:'niyyah-farms-studio-v1',version:2,
   migrate:(stored)=>{
     const old=stored as Partial<Workspace>
     return {...old,baseId:old.current??(old.farm?sourceDesignId(old.farm):latest.id),

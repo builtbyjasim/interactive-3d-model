@@ -1,5 +1,15 @@
 [
   {
+    "id": "v3.1.0",
+    "name": "V3.1.0 — Professional Studio",
+    "parentId": "v3.0.1",
+    "date": "2026-12-07",
+    "summary": "Explore, edit and plan the existing reverse-L farm in a responsive workspace.",
+    "sceneFile": "reverse-l-v3.json",
+    "sceneSchema": 2,
+    "approved": false
+  },
+  {
     "id": "v3.0.1",
     "name": "V3.0.1 — Camera Navigation & Presentation",
     "parentId": "v3.0",

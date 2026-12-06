@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0 — Professional studio
+
+- Added a separate V3.1.0 entry sharing the V3.0 scene and retaining earlier workspaces.
+- Added Explore, Edit and Planning modes with a compact viewport, consolidated camera controls and responsive sheets.
+- Added public design links, refined initial framing, tab-aware rendering, and static deployment documentation.
+
 ## 3.0.1 — Camera navigation and presentation
 
 - Added a separate V3.0.1 selector entry that shares the V3.0 scene and retains the original V3.0 controls.

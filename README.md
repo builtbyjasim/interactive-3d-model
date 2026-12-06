@@ -23,6 +23,9 @@ Open Vite’s printed Local URL. For a static build run `npm run build`, then `n
 
 ## Review the design
 
+**V3.1.0 — Studio** opens in **Explore** for new sessions. Use **Views**, **Walkthrough**, **Labels** and **Start Farm Tour** from the viewport. **Edit** restores the complete editor. **Planning** hosts site, livestock, water, waste, and validation tools. The Project menu contains revisions, import, export, sharing and graphics settings. Older version entries keep their previous workspaces. All three reverse-L entries share the original V3.0 scene.
+
+
 - Select **V3.0.1 — Camera Navigation & Presentation** to use the new viewer on the V3.0 layout. Select **V3.0** for the original controls. Open **Camera navigation** inside the viewport. **Exterior** and **Interiors** offer direct views. **Move camera** provides click and hold rotation, tilt, pan and zoom.
 - Open **Walkthrough**, choose a starting point, then use the on-screen controls or WASD and arrow keys. Modeled surfaces support the camera at eye level. Barriers and unsupported drops limit movement. Use a starting point when a closed gate or an incomplete threshold separates two spaces.
 - **Presentation** expands the 3D viewport and keeps navigation, season and label controls. **Start Farm Tour** runs through 15 stops with playback, step and speed controls. Escape exits walkthrough or presentation.
@@ -67,6 +70,6 @@ npm run build
 NIYYAH_TEST_URL=http://127.0.0.1:5173 npm run test:browser
 ```
 
-Start the local server before running browser tests. On macOS the test script uses installed Google Chrome when found. Set `CHROME_BIN` to another Chrome executable or install Playwright Chromium. Test captures are written to the ignored `test-results/` directory.
+Start the local server before running browser tests. Run `npm run test:production` against the production preview for the V3.1 responsive matrix. Set `NIYYAH_BROWSER=webkit` with Playwright WebKit installed to run the matrix there. On macOS the test script uses installed Google Chrome when found. Set `CHROME_BIN` to another Chrome executable or install Playwright Chromium. Test captures are written to the ignored `test-results/` directory.
 
 The current renderer uses original procedural animal placeholders and construction details. Walkthrough uses the modeled collision geometry and walkable surfaces. Cross-sections are visual clipping views. GLB exports baked model geometry and layer visibility, while section clipping and overlays are specific to the editor.

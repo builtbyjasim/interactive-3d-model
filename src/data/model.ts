@@ -29,7 +29,7 @@ export function importFarm(input: unknown): Farm {
   if(data.schema===2){if(!data.site)throw Error('The roadside site settings are missing.');validateSite(data.site)}
   if(data.wasteAssumptions!==undefined)validateWasteAssumptions(data.wasteAssumptions)
   if(data.planning!==undefined)validatePlanning(data.planning)
-  if(data.viewerVersion!==undefined&&(data.viewerVersion!=='3.0.1'||data.designId!=='v3.0'))throw Error('Unsupported viewer revision.')
+  if(data.viewerVersion!==undefined&&((data.viewerVersion!=='3.0.1'&&data.viewerVersion!=='3.1.0')||data.designId!=='v3.0'))throw Error('Unsupported viewer revision.')
   const ids = new Set<string>()
   for (const raw of data.objects) {
     if (!raw || typeof raw !== 'object') throw Error('Invalid scene object.')

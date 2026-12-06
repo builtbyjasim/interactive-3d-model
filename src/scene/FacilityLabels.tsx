@@ -12,8 +12,8 @@ export type LabelSettings={
 type Rect={left:number;right:number;top:number;bottom:number}
 const overlaps=(a:Rect,b:Rect)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
 
-export default function FacilityLabels({map,objects,selected,settings,vehiclePose,nodes,interior}:{
-  map:Map<string,Object3>;objects:Object3[];selected:string|null;settings:LabelSettings;interior:boolean;
+export default function FacilityLabels({map,objects,selected,settings,vehiclePose,nodes,interior,compact=false}:{
+  map:Map<string,Object3>;objects:Object3[];selected:string|null;settings:LabelSettings;interior:boolean;compact?:boolean;
   vehiclePose?:{x:number;z:number;elevation:number};nodes:RefObject<Map<string,HTMLButtonElement>>
 }){
   const position=useMemo(()=>new Vector3(),[])
@@ -34,7 +34,7 @@ export default function FacilityLabels({map,objects,selected,settings,vehiclePos
     last.current=clock.elapsedTime
     const mobile=size.width<600
     const gap=mobile?5:8
-    const maximum=settings.mode==='all'?entries.length:settings.mode==='selected'?1:mobile?5:12
+    const maximum=settings.mode==='all'?entries.length:settings.mode==='selected'?1:compact?(mobile?4:7):mobile?5:12
     const reservations:Rect[]=[
       {left:0,right:size.width,top:0,bottom:58},
       {left:size.width-53,right:size.width,top:60,bottom:size.height-36},

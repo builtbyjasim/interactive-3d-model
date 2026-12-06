@@ -1,4 +1,4 @@
-import {Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject} from 'react'
+import {Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject} from 'react'
 import {Canvas, useFrame, useThree, type ThreeEvent} from '@react-three/fiber'
 import {Html, Grid, TransformControls} from '@react-three/drei'
 import * as T from 'three'
@@ -110,7 +110,25 @@ function VehicleRoute({plan,selected,onSelect}:{plan:VehiclePlan;selected:boolea
   </group>
 }
 
-function Item({o,transform,quality,season,inspection,selected,select,refined}:{o:Object3;transform:ReturnType<typeof world>;quality:Quality;season:Season;inspection:Inspection;selected:boolean;select:Props['select'];refined:boolean}){
+type PartStyle=ReturnType<typeof architecture>[number]['style']
+
+function sharedMaterial(pool:Map<string,T.MeshStandardMaterial>,style:PartStyle,color:string,metallic:number,clipped:boolean,textured:boolean){
+  const metalness=style==='steel'?metallic:0
+  const key=[style,color,metalness,clipped,textured].join('|')
+  const cached=pool.get(key)
+  if(cached)return cached
+  const material=new T.MeshStandardMaterial({
+    color,metalness,roughness:style==='steel'?(metalness>.24?.43:.76):style==='glass'?.3:.89,
+    map:style==='earth'?noiseTexture():null,roughnessMap:textured?noiseTexture():null,
+    clippingPlanes:clipped?clipPlanes:null,opacity:style==='shade'?.32:style==='glass'?.85:1,
+    transparent:style==='shade'||style==='glass',emissive:style==='lit'?color:'#000000',
+    emissiveIntensity:style==='lit'?.24:0,
+  })
+  pool.set(key,material)
+  return material
+}
+
+function Item({o,transform,quality,season,inspection,selected,select,refined,materials}:{o:Object3;transform:ReturnType<typeof world>;quality:Quality;season:Season;inspection:Inspection;selected:boolean;select:Props['select'];refined:boolean;materials:Map<string,T.MeshStandardMaterial>}){
   const {curtain,section,hidden,dimensions}=inspection
   const equipment=!hidden.includes('Equipment')
   const detail=quality!=='Low'
@@ -130,12 +148,9 @@ function Item({o,transform,quality,season,inspection,selected,select,refined}:{o
   const metallic=o.material==='Galvanized steel'?.48:o.material==='Aluminium mesh'?.34:.23
   return <group position={[transform.x,transform.elevation,transform.z]} rotation-y={angle(transform.rotation)} userData={{id:o.id,kind:o.kind}} name={o.name} onClick={selectMesh}>
     {o.polygon&&<PolygonSurface o={o} selected={selected}/>}
-    {parts.map(({key,geometry,style,color})=><mesh key={key} geometry={geometry} castShadow={o.kind!=='site'&&o.kind!=='path'&&o.kind!=='road'} receiveShadow>
-      <meshStandardMaterial color={color} metalness={style==='steel'?metallic:0} roughness={style==='steel'?(metallic>.24?.43:.76):style==='glass'?.3:.89}
-        map={style==='earth'?noiseTexture():null} roughnessMap={style==='steel'&&o.facility&&detail?noiseTexture():null} clippingPlanes={section?clipPlanes:null}
-        opacity={style==='shade'?.32:style==='glass'?.85:1} transparent={style==='shade'||style==='glass'}
-        emissive={style==='lit'?color:'#000000'} emissiveIntensity={style==='lit'?.24:0}/>
-    </mesh>)}
+    {parts.map(({key,geometry,style,color})=><mesh key={key} geometry={geometry}
+      material={sharedMaterial(materials,style,color,metallic,section,style==='steel'&&!!o.facility&&detail)}
+      castShadow={o.kind!=='site'&&o.kind!=='path'&&o.kind!=='road'} receiveShadow/>)}
     {o.kind==='animals'&&<AnimalInstances o={o} detail={detail} refined={refined&&quality==='High'}/>}
     {sign&&<mesh position={[0,o.height*.68,o.length*.23]}><planeGeometry args={[o.width*.96,o.height*.51]}/><meshBasicMaterial map={sign}/></mesh>}
     {selected&&!o.polygon&&<group position-y={outlineOffset}><Selection w={w} l={l} h={h}/></group>}
@@ -267,12 +282,14 @@ function Gizmo({o,map,mode,update}:{o:Object3;map:Map<string,Object3>;mode:Manip
 function World(props:Props){
   const {gl}=useThree()
   const content=useRef<T.Group>(null)
+  const materials=useMemo(()=>new Map<string,T.MeshStandardMaterial>(),[])
+  useEffect(()=>()=>{for(const material of materials.values())material.dispose();materials.clear()},[materials])
   const map=useMemo(()=>byId(props.farm),[props.farm])
   const selected=props.selected?map.get(props.selected):undefined
   const {inspection}=props
   const walking=!!props.walkStart
   const visible=useMemo(()=>{
-    const visit=walking||props.farm.viewerVersion!=='3.0.1'?undefined:facilityViews.find(v=>v.mode===props.camera.mode)
+    const visit=walking||!props.farm.viewerVersion?undefined:facilityViews.find(v=>v.mode===props.camera.mode)
     const inside=visit?descendants(visit.id,props.farm):null
     const wing=visit?map.get(visit.id):undefined
     const isolated=!walking&&inspection.isolate&&props.selected?descendants(props.selected,props.farm):null
@@ -314,15 +331,15 @@ function World(props:Props){
     <mesh rotation-x={-Math.PI/2} position-y={ground-1.15} receiveShadow><planeGeometry args={[1800,1800]}/><meshStandardMaterial color="#b5bfad" roughness={1}/></mesh>
     <Grid position={[0,ground-1.111,0]} args={[300,300]} infiniteGrid cellSize={4} cellThickness={.6} cellColor="#9da992" sectionSize={20} sectionThickness={1} sectionColor="#929f89" fadeDistance={270} fadeStrength={1.35}/>
     <group ref={content}>
-      {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={props.walkStart?{...inspection,section:false}:inspection} refined={refined}/>)}
+      {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={props.walkStart?{...inspection,section:false}:inspection} refined={refined} materials={materials}/>)}
     </group>
     {props.vehiclePlan&&(props.vehicleProgress!==null||props.selected===routeId)&&<VehicleRoute plan={props.vehiclePlan} selected={props.selected===routeId} onSelect={()=>props.select(routeId)}/>}
-    {inspection.water&&reverse&&<WaterFlows map={map} selected={props.selected} animate={inspection.flowAnimation}/>}
-    {inspection.waste&&<Waste map={map} reverse={reverse} vertical={props.farm.designId==='v2.1'||refined} refined={refined} animate={inspection.flowAnimation}/>}
+    {inspection.water&&reverse&&<WaterFlows map={map} selected={props.selected} animate={inspection.flowAnimation&&!matchMedia('(prefers-reduced-motion: reduce)').matches}/>}
+    {inspection.waste&&<Waste map={map} reverse={reverse} vertical={props.farm.designId==='v2.1'||refined} refined={refined} animate={inspection.flowAnimation&&!matchMedia('(prefers-reduced-motion: reduce)').matches}/>}
     {inspection.expansion&&<Expansion roadside={!!props.farm.site}/>}
     {!props.walkStart&&selected&&!selected.locked&&props.mode!=='Select'&&visible.includes(selected)&&<Gizmo key={selected.id} o={selected} map={map} mode={props.mode} update={props.update}/>}
     {props.farm.objects.some(o=>o.facility)&&<FacilityLabels map={map} objects={visible}
-      interior={!!props.walkStart||reverse&&props.camera.mode.includes('interior')} settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
+      interior={!!props.walkStart||reverse&&props.camera.mode.includes('interior')} compact={props.farm.viewerVersion==='3.1.0'} settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
     <CameraRig props={props} map={map} geometry={content} visible={visible}/>
   </>
 }
@@ -332,8 +349,14 @@ class GraphicsBoundary extends Component<{children:ReactNode},{failed:boolean}>{
   render(){return this.state.failed?<div className="graphics-message"><strong>3D rendering unavailable</strong><span>Enable hardware acceleration and reload. The hierarchy and property editor remain available.</span></div>:this.props.children}
 }
 export default function Scene(props:Props){
+  const [active,setActive]=useState(()=>!document.hidden)
+  useEffect(()=>{
+    const visibility=()=>setActive(!document.hidden)
+    document.addEventListener('visibilitychange',visibility)
+    return ()=>document.removeEventListener('visibilitychange',visibility)
+  },[])
   return <GraphicsBoundary><Suspense fallback={<div className="graphics-message">Preparing the farm model…</div>}>
-    <Canvas aria-label="Interactive 3D farm model" shadows={props.quality!=='Low'} dpr={[1,props.quality==='High'?1.65:props.quality==='Medium'?1.25:1]} gl={{antialias:true,preserveDrawingBuffer:true,localClippingEnabled:true}} onPointerMissed={()=>props.select(null)} fallback={<div className="graphics-message">WebGL could not start on this device.</div>}>
+    <Canvas frameloop={active?'always':'never'} aria-label="Interactive 3D farm model" shadows={props.quality!=='Low'} dpr={[1,props.quality==='High'?1.65:props.quality==='Medium'?1.25:1]} gl={{antialias:true,preserveDrawingBuffer:true,localClippingEnabled:true}} onPointerMissed={()=>props.select(null)} fallback={<div className="graphics-message">WebGL could not start on this device.</div>}>
       <World {...props}/>
     </Canvas>
   </Suspense></GraphicsBoundary>

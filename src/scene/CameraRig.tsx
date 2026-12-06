@@ -13,19 +13,22 @@ type Props={
   zoom:number;zoomKey:number;syncZoom:(n:number)=>void;pan:boolean;cameraPaused:boolean;
   walkStart:(WalkStart&{key:number})|null;cameraInput:RefObject<CameraInput>;
 }
-function framePosition(position:T.Vector3,target:T.Vector3,aspect:number,map:Map<string,Object3>,expansion:boolean){
+function framePosition(position:T.Vector3,target:T.Vector3,aspect:number,map:Map<string,Object3>,expansion:boolean,studio:boolean){
   const forward=target.clone().sub(position).normalize()
   const right=forward.clone().cross(new T.Vector3(0,1,0)).normalize()
   const up=right.clone().cross(forward)
   const vertical=Math.tan(angle(43/2))
+  const horizontalFit=studio?.91:.82, verticalFit=studio?.81:.84
+  const points:{x:number;y:number;depth:number}[]=[]
   let distance=0
   const include=(v:T.Vector3)=>{
     v.sub(target)
-    const depth=v.dot(forward)
-    distance=Math.max(distance,Math.abs(v.dot(right))/(vertical*aspect*.82)-depth,Math.abs(v.dot(up))/(vertical*.84)-depth)
+    const depth=v.dot(forward),x=v.dot(right),y=v.dot(up)
+    if(studio)points.push({x,y,depth})
+    distance=Math.max(distance,Math.abs(x)/(vertical*aspect*horizontalFit)-depth,Math.abs(y)/(vertical*verticalFit)-depth)
   }
   for(const o of map.values()){
-    if(!o.visible||o.kind==='route')continue
+    if(!o.visible||o.kind==='route'||studio&&o.variant==='linked-water')continue
     const v=world(o,map)
     const rad=angle(v.rotation)
     const ramp=o.kind==='ramp'||o.kind==='stairs'||o.kind==='vehicle'
@@ -43,6 +46,30 @@ function framePosition(position:T.Vector3,target:T.Vector3,aspect:number,map:Map
     const roadside=map.has('ZONE-FARM')
     for(const x of roadside?[136,208]:[-140,-67])for(const z of roadside?[-98,82]:[-177,-26])include(new T.Vector3(x,11,z))
   }
+  if(studio&&points.length){
+    // Fit the projected bounds with an adjustable view centre to account for perspective asymmetry.
+    const boundsAt=(radius:number)=>{
+      let xMin=-Infinity,yMin=-Infinity,xMax=Infinity,yMax=Infinity
+      for(const {x,y,depth} of points){
+        const frustumHeight=(radius+depth)*vertical
+        const horizontal=frustumHeight*aspect*horizontalFit
+        const upper=frustumHeight*verticalFit
+        const lower=frustumHeight*(verticalFit-.08)
+        xMin=Math.max(xMin,x-horizontal);xMax=Math.min(xMax,x+horizontal)
+        yMin=Math.max(yMin,y-upper);yMax=Math.min(yMax,y+lower)
+      }
+      return {xMin,xMax,yMin,yMax}
+    }
+    let near=Math.max(14,2-Math.min(...points.map(point=>point.depth))), far=Math.max(distance*1.2,near)
+    for(let i=0;i<14;i++){
+      const middle=(near+far)/2, limits=boundsAt(middle)
+      if(limits.xMin<=limits.xMax&&limits.yMin<=limits.yMax)far=middle
+      else near=middle
+    }
+    const centered=boundsAt(far)
+    target.addScaledVector(right,(centered.xMin+centered.xMax)/2).addScaledVector(up,(centered.yMin+centered.yMax)/2)
+    return {position:target.clone().addScaledVector(forward,-far),distance:far}
+  }
   return {position:target.clone().addScaledVector(forward,-Math.max(distance,40)),distance}
 }
 
@@ -51,6 +78,8 @@ type Transition={from:T.Spherical;to:T.Spherical;start:T.Vector3;end:T.Vector3;e
 export default function CameraRig({props,map,geometry,visible}:{props:Props;map:Map<string,Object3>;geometry:RefObject<T.Group|null>;visible:Object3[]}){
   const transition=useRef<Transition|null>(null)
   const initialized=useRef(false)
+  const manual=useRef(false)
+  const lastView=useRef<CameraRequest|null>(null)
   const walker=useRef<WalkPose|null>(null)
   const sweep=useRef<ReturnType<typeof makeWalkSweep>>(()=>false)
   const support=useMemo(()=>makeWalkSurfaces(props.farm),[props.farm])
@@ -76,6 +105,10 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
   useLayoutEffect(()=>{
     const c=controls.current
     if(!c||walkStart)return
+    const studio=newest.current.farm.viewerVersion==='3.1.0'
+    if(studio&&manual.current&&lastView.current===request&&liveCamera.current===c.object)return
+    lastView.current=request
+    manual.current=false
     const m=mapRef.current
     const pose=(id:string,fallback:[number,number,number])=>{
       const o=m.get(id)
@@ -88,7 +121,7 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
     let target=new T.Vector3(0,1,10),position=new T.Vector3(79,87,108)
     const aspect=size.width/Math.max(1,size.height)
     const fit=aspect<1.2?Math.min(1.62,1+(1.2-aspect)*.65):1
-    const versionedViewer=newest.current.farm.viewerVersion==='3.0.1'
+    const versionedViewer=!!newest.current.farm.viewerVersion
     const visit=versionedViewer?facilityViews.find(v=>v.mode===mode&&m.has(v.id)):undefined
     if(visit){
       const o=pose(visit.id,[0,0,0])
@@ -179,11 +212,19 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
         }
     }
     if(newest.current.farm.site&&mode!=='Top view'&&['Aerial overview','Fit farm'].includes(mode)&&!newest.current.inspection.expansion){
-      target.set(-8,3,2)
-      reverse?position.set(-165,220,58):position.set(-125,220,170)
+      if(studio){
+        const site=m.get('SITE-001'), road=m.get('ROAD-001')
+        target.set((site?.x??0)+(road?-.10*road.length:0),4,site?.z??0)
+        const direction=aspect<.85?new T.Vector3(-95,185,158):
+          aspect>1.95?new T.Vector3(-185,106,48):new T.Vector3(-141,159,88)
+        position.copy(target).add(direction)
+      }else{
+        target.set(-8,3,2)
+        reverse?position.set(-165,220,58):position.set(-125,220,170)
+      }
     }
     const overview=mode==='Aerial overview'||mode==='Fit farm'||mode==='Top view'||(!!newest.current.farm.site&&mode.endsWith('exterior'))
-    if(overview)position=framePosition(position,target,aspect,m,newest.current.inspection.expansion).position
+    if(overview)position=framePosition(position,target,aspect,m,newest.current.inspection.expansion,studio).position
     else if(!visit&&!mode.includes('interior')&&mode!=='Waste inspection'&&mode!=='Focus selection')position.sub(target).multiplyScalar(fit).add(target)
     const object=c.object
     const distance=position.distanceTo(target)
@@ -212,6 +253,7 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
     last.current=zoomKey
     const c=controls.current;if(!c||walkStart)return
     transition.current=null
+    manual.current=true
     const factor=Math.pow(2,(50-zoom)/23)
     if(c.object instanceof T.OrthographicCamera){c.object.zoom=T.MathUtils.clamp(zoomBase.current/factor,.4,160);c.object.updateProjectionMatrix()}
     else{
@@ -221,6 +263,7 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
     c.update()
   },[zoomKey,zoom,walkStart])
   useFrame((_,delta)=>{
+    if(document.hidden)return
     const c=controls.current
     if(!c)return
     const {nextOffset,spherical}=motion.current
@@ -250,6 +293,7 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
     }
     if([...actions.keys()].some(action=>orbitActions.includes(action as typeof orbitActions[number]))){
       transition.current=null
+      manual.current=true
       nextOffset.copy(c.object.position).sub(c.target)
       spherical.setFromVector3(nextOffset)
       spherical.theta+=weight('Rotate anticlockwise','Rotate clockwise')*1.6
@@ -290,6 +334,6 @@ export default function CameraRig({props,map,geometry,visible}:{props:Props;map:
   }
   return <>
     {props.ortho&&!props.walkStart?<OrthographicCamera makeDefault near={.12} far={900} position={[82,73,94]}/>:<PerspectiveCamera makeDefault fov={43} near={.12} far={900} position={[82,73,94]}/>}
-    <OrbitControls ref={controls} makeDefault enabled={!props.walkStart} onStart={()=>{transition.current=null}} mouseButtons={{LEFT:props.pan?T.MOUSE.PAN:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.PAN}} enableDamping dampingFactor={.09} minDistance={.58} maxDistance={690} minZoom={.4} maxZoom={160} maxPolarAngle={Math.PI*.535} onChange={sync}/>
+    <OrbitControls ref={controls} makeDefault enabled={!props.walkStart} onStart={()=>{transition.current=null;manual.current=true}} mouseButtons={{LEFT:props.pan?T.MOUSE.PAN:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.PAN}} enableDamping dampingFactor={.09} minDistance={.58} maxDistance={690} minZoom={.4} maxZoom={160} maxPolarAngle={Math.PI*.535} onChange={sync}/>
   </>
 }

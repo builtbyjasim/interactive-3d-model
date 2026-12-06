@@ -66,18 +66,18 @@ function Movement({actions,input,walking,onMotion}:{actions:readonly CameraActio
 type Props={
   input:Input;available:ReadonlySet<string>;walking:WalkStart|null;open:boolean;setOpen:(open:boolean)=>void;
   view:(mode:CameraMode)=>void; mode:CameraMode;reset:()=>void;walk:(start:WalkStart)=>void;endWalk:()=>void;
-  startTour:()=>void;tourAvailable:boolean;onMotion:()=>void;
+  startTour:()=>void;tourAvailable:boolean;onMotion:()=>void;embedded?:boolean;startTab?:'views'|'walk';
 }
-export default function CameraNavigation({input,available,walking,open,setOpen,view,mode,reset,walk,endWalk,startTour,tourAvailable,onMotion}:Props){
-  const [tab,setTab]=useState<'views'|'interiors'|'move'|'walk'>('views')
+export default function CameraNavigation({input,available,walking,open,setOpen,view,mode,reset,walk,endWalk,startTour,tourAvailable,onMotion,embedded=false,startTab='views'}:Props){
+  const [tab,setTab]=useState<'views'|'interiors'|'move'|'walk'>(startTab)
   const [start,setStart]=useState('ENTRY-001:entry')
   const starts=walkStarts.filter(place=>available.has(place.id))
   const activeTab=walking?'walk':tab
   const defaultStart=starts.find(item=>item.id+':'+item.floor===start)??starts[0]
   return <section className="viewer-navigation" aria-label="Camera navigation">
-    <button type="button" className="button viewer-navigation-toggle" aria-expanded={open} aria-controls="viewer-camera-panel" onClick={()=>setOpen(!open)}>
+    {!embedded&&<button type="button" className="button viewer-navigation-toggle" aria-expanded={open} aria-controls="viewer-camera-panel" onClick={()=>setOpen(!open)}>
       <Compass size={17} aria-hidden="true"/><span>Camera navigation</span><ChevronDown size={14} aria-hidden="true"/>
-    </button>
+    </button>}
     {open&&<div className="viewer-camera-panel" id="viewer-camera-panel" data-label-obstacle>
       <div className="viewer-camera-tabs" aria-label="Navigation controls">
         <button className="button" aria-pressed={activeTab==='views'} onClick={()=>{endWalk();setTab('views')}}>Exterior</button>

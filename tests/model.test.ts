@@ -276,7 +276,7 @@ test('V3 links water geometry and separates occupancy, area and entered demand',
 })
 
 test('V3.0.1 is selectable separately and round-trips without creating a new architectural snapshot',()=>{
-  const viewer=repositoryVersions[0]
+  const viewer=repositoryVersions.find(version=>version.id==='v3.0.1')!
   const original=repositoryVersions.find(version=>version.id==='v3.0')!
   assert.equal(viewer.id,'v3.0.1')
   assert.equal(viewer.parentId,original.id)
@@ -288,4 +288,16 @@ test('V3.0.1 is selectable separately and round-trips without creating a new arc
   const draft=importFarm(JSON.parse(JSON.stringify(updateObject(viewer.farm,'BOREWELL-001',{x:-42}))))
   assert.equal(designBaseline(draft),viewer.farm)
   assert.equal(byId(draft).get('BOREWELL-001')?.x,-42)
+})
+
+test('V3.1 opens the shared reverse-L snapshot and round-trips as a separate studio release',()=>{
+  const studio=repositoryVersions[0]
+  const canonical=repositoryVersions.find(revision=>revision.id==='v3.0')!
+  const navigation=repositoryVersions.find(revision=>revision.id==='v3.0.1')!
+  assert.equal(studio.id,'v3.1.0')
+  assert.equal(studio.parentId,navigation.id)
+  assert.equal(studio.farm.objects,canonical.farm.objects)
+  assert.equal(studio.farm.site,canonical.farm.site)
+  assert.equal(sceneFileFor(studio.farm),'reverse-l-v3.json')
+  assert.equal(designBaseline(importFarm(JSON.parse(JSON.stringify(studio.farm)))),studio.farm)
 })

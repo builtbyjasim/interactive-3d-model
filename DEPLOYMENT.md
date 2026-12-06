@@ -1,19 +1,30 @@
-# Deployment
+# Static hosting
 
-This project is at the owner review stage. Publication requires Jasim Khan’s explicit approval.
+V3.1 runs from static files. The public entry opens in Explore. Edit is a client-side mode with browser-local drafts and revisions. Shared links open a repository snapshot in a separate browser storage namespace. Export project JSON to transfer a working draft to another browser or device.
+
+Publication, a Git push, and plan activation require separate owner authorization. Review the proposed public asset bundle with Jasim Khan before publishing. It includes the owner name, the stated district, the historical layouts, site and facility dimensions, operational annotations, and concept budget assumptions. Exclude private draft JSON, survey records and test captures from the published directory. The build requires no API keys, backend or paid assets.
 
 ## Local production check
 
-Run `npm ci`, `npm test` and `npm run build`. Serve `dist/` with `npm run preview` and test the resulting URL. The build is static and uses client-side revision storage.
+Use Node.js 22.12+ on Node 22, or Node 24 LTS. Install, test, build and serve the actual output.
 
-## After explicit approval
+```sh
+npm ci
+npm test
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
 
-1. Export the chosen approved revision and archive its approval metadata. Add its inner scene as a new file and register it in `src/data/design-registry.json` in a reviewed Git commit. Keep existing registered designs available in the deployment.
-2. Rebuild and run the browser suite against the production preview. Review data portability, loading and camera controls on the intended phones and tablets.
-3. Create or select the authorized GitHub repository and review the proposed remote and visibility. Commit and push approved source. Exclude local browser exports containing private changes unless approved for inclusion.
-4. Check current Vercel commercial-use eligibility, terms and limits. If the free plan permits this project, use Vite, the build command `npm run build`, and output directory `dist`. If free commercial use is restricted, review a permitted static host with the owner.
-5. Deploy with owner authorization. Verify the deployed URL on the intended devices and check that a clean browser opens the approved baseline.
+With the preview running, run `NIYYAH_TEST_URL=http://127.0.0.1:4173 npm run test:browser` and `NIYYAH_TEST_URL=http://127.0.0.1:4173 npm run test:production`. The app uses one HTML page with query-string links and assets relative to the configured deployment base. Verify refresh, imports and downloads on the chosen HTTPS origin.
 
-The core application has no backend, secret credentials, paid asset dependency or browser-side API key. Browser-local revisions belong to the origin and device. Use project JSON to transfer drafts.
+## Vercel
 
-V3.0 is available for local owner review on http://127.0.0.1:5174/. Concept acceptance covers relative zoning. Publish after the owner separately authorizes deployment.
+Use the **Vite** framework preset, **npm ci** for install, **npm run build** for build, and **dist** for output. In the standalone app repo, the root directory is the repo root. If using the parent Niyyah_Farm repo, the root is `interactive-3d-model` and the host must check out the submodule at its approved commit. Use Node.js **22.x** or **24.x**. [Vite configuration](https://vercel.com/docs/frameworks/frontend/vite) · [Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
+
+Vercel Hobby is limited to non-commercial personal use. Vercel requires Pro or Enterprise for commercial use. [Vercel Fair Use Guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
+
+## Other static hosts
+
+Netlify documents that its Free plan permits commercial projects. Check the current credit and bandwidth limits before choosing it. Use the app as the base directory, `npm run build` as the build command, and `dist` as the publish directory. [Netlify commercial-use FAQ](https://www.netlify.com/platform/) · [Netlify plan limits](https://www.netlify.com/pricing/)
+
+Cloudflare Pages supports React (Vite) with `npm run build` and `dist`. Use the same app root and review the account terms and usage limits before publishing. [Cloudflare Pages build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/)
