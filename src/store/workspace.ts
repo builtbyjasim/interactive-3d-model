@@ -1,7 +1,7 @@
 import {create} from 'zustand'
 import {persist} from 'zustand/middleware'
 import {importFarm} from '../data/model'
-import {originalVersionId,repositoryVersions,roadsideVersionId} from '../data/versions'
+import {repositoryVersions,sourceDesignId} from '../data/versions'
 import type {Farm, Revision} from '../types/farm'
 
 type Snapshot = {farm:Farm;action:string;current:string|null;baseId:string}
@@ -21,7 +21,7 @@ export const useWorkspace=create<Workspace>()(persist((set,get)=>({
   select:selected=>set({selected}),
   commit:(farm,action,selected=get().selected)=>set(s=>({
     farm,selected:matchingSelection(farm,selected),past:[...s.past.slice(-39),frame(s,action)],future:[],
-    current:null,baseId:farm.schema===s.farm.schema?s.baseId:farm.schema===2?roadsideVersionId:originalVersionId,history:addHistory(s.history,action)
+    current:null,baseId:sourceDesignId(farm)===sourceDesignId(s.farm)?s.baseId:sourceDesignId(farm),history:addHistory(s.history,action)
   })),
   undo:()=>set(s=>{
     const previous=s.past.at(-1)
@@ -63,8 +63,8 @@ export const useWorkspace=create<Workspace>()(persist((set,get)=>({
   name:'niyyah-farms-studio-v1',version:2,
   migrate:(stored)=>{
     const old=stored as Partial<Workspace>
-    return {...old,baseId:old.current??(old.farm?.schema===1?originalVersionId:roadsideVersionId),
-      current:old.current??(old.farm?null:roadsideVersionId)}
+    return {...old,baseId:old.current??(old.farm?sourceDesignId(old.farm):latest.id),
+      current:old.current??(old.farm?null:latest.id)}
   },
   partialize:s=>{
     const canonical=repositoryVersions.find(v=>v.id===s.current)

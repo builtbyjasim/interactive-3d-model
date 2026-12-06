@@ -4,8 +4,8 @@ import {baseline,byId,descendants,importFarm,world} from '../src/data/model'
 import {duplicate,newObject,resetObject,updateObject} from '../src/editor/operations'
 import {parseCommand} from '../src/commands/parse'
 import {feet,parseFeet} from '../src/utils/measure'
-import {repositoryVersions} from '../src/data/versions'
-import {rebuildSite,resizeSite,siteZones} from '../src/data/site'
+import {designBaseline,repositoryVersions,sceneFileFor} from '../src/data/versions'
+import {bounds,rebuildSite,resizeSite,siteSpans,siteZones} from '../src/data/site'
 import {vehiclePlan} from '../src/data/vehicle'
 import {landUse} from '../src/validation/landUse'
 import {areas,capacities,validate} from '../src/validation/checks'
@@ -77,19 +77,19 @@ test('a named baseline revision keeps its exact scene in local persistence',asyn
   }})
   const {useWorkspace}=await import('../src/store/workspace')
   const storage=()=>JSON.parse(saved.get('niyyah-farms-studio-v1')!).state
-  useWorkspace.getState().restore(repositoryVersions[1])
+  useWorkspace.getState().restore(repositoryVersions.find(revision=>revision.id==='v1.0')!)
   useWorkspace.getState().save('Owner review snapshot',true)
   const state=storage()
   assert.equal(state.current,state.revisions[0].id)
   assert.equal(state.revisions[0].approved,true)
   assert.deepEqual(state.farm,state.revisions[0].farm)
-  useWorkspace.getState().restore(repositoryVersions[1])
+  useWorkspace.getState().restore(repositoryVersions.find(revision=>revision.id==='v1.0')!)
   assert.equal(storage().farm,undefined)
   assert.equal(storage().revisions.length,1)
 })
 
 
-const roadside=repositoryVersions[0].farm
+const roadside=repositoryVersions.find(revision=>revision.id==='v2.0')!.farm
 test('roadside master plan meets provisional areas and keeps distinct gates',()=>{
   const site=siteZones(roadside.site!)
   assert.equal(site.total,27225)
@@ -134,7 +134,7 @@ test('pickup animation completes the baseline route and stops at a new physical 
 })
 test('fork and restore retain immutable snapshot lineage',async()=>{
   const {useWorkspace}=await import('../src/store/workspace')
-  const original=repositoryVersions[1]
+  const original=repositoryVersions.find(revision=>revision.id==='v1.0')!
   const pristine=JSON.stringify(original.farm)
   useWorkspace.getState().fork(original)
   const state=useWorkspace.getState()
@@ -146,4 +146,49 @@ test('fork and restore retain immutable snapshot lineage',async()=>{
   assert.equal(byId(fork.farm).get('FEED-DRY-001')!.width,20)
   state.restore(original)
   assert.equal(byId(useWorkspace.getState().farm).get('FEED-DRY-001')!.width,20)
+})
+
+
+test('V2.1 has a 225 ft west road frontage, 121 ft of depth and equal north and south parcels',()=>{
+  const vertical=repositoryVersions.find(revision=>revision.id==='v2.1')!
+  const farm=vertical.farm
+  const site=farm.site!
+  const box=bounds(site.corners)
+  const split=siteZones(site)
+  assert.equal(vertical.parentId,'v2.0')
+  assert.deepEqual(siteSpans(site),{frontage:225,depth:121})
+  assert.equal(box.east-box.west,121)
+  assert.equal(box.south-box.north,225)
+  assert.equal(split.total,27225)
+  assert.ok(Math.abs(split.fodderArea-13612.5)<1e-7)
+  assert.ok(Math.abs(split.commercialArea-13612.5)<1e-7)
+  assert.ok(split.fodder.every(point=>point.z<=split.split))
+  assert.ok(split.commercial.every(point=>point.z>=split.split))
+  const map=byId(farm),road=map.get('ROAD-001')!, field=map.get('GATE-AG-001')!, entry=map.get('GATE-001')!
+  assert.equal(road.rotation,-90)
+  assert.equal(road.x+site.roadWidth/2,box.west)
+  assert.ok(road.width>=225)
+  assert.equal(field.x,box.west)
+  assert.equal(entry.x,box.west)
+  assert.ok(field.z<split.split&&entry.z>split.split)
+  assert.equal(road.elevation+road.height-site.groundElevation,2)
+  assert.equal(world(map.get('FLOOR-001')!,map).elevation-site.groundElevation,8)
+  assert.equal(vehiclePlan(farm)?.stop,1)
+  assert.deepEqual(validate(farm).filter(f=>f.level==='conflict'),[])
+  assert.equal(capacities(farm).yardArea,3200)
+  assert.equal(capacities(farm).feed,800)
+  const old=byId(roadside)
+  for(const object of farm.objects.filter(o=>['shed','store','room','pen','chicken','ramp','stairs'].includes(o.kind))){
+    const before=old.get(object.id)
+    if(before)assert.deepEqual([object.width,object.length,object.height],[before.width,before.length,before.height],object.id)
+  }
+  assert.deepEqual(siteSpans(roadside.site!),{frontage:121,depth:225})
+  assert.equal(sceneFileFor(importFarm(JSON.parse(JSON.stringify(farm)))),'roadside-vertical.json')
+  assert.equal(designBaseline(roadside),roadside)
+  assert.equal(designBaseline(farm),farm)
+  const altered=updateObject(farm,'SHED-001',{width:96})
+  assert.equal(byId(resetObject(altered,'SHED-001')).get('SHED-001')!.rotation,90)
+  const obstacle=newObject('tank')
+  const blocked={...farm,objects:[...farm.objects,{...obstacle,x:-49,z:entry.z,parentId:undefined}]}
+  assert.equal(vehiclePlan(blocked)?.problem?.obstacleId,obstacle.id)
 })

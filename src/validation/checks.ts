@@ -63,7 +63,7 @@ export function validate(farm:Farm):Finding[]{
     if(r.id==='RAMP-001'){
       const landing=m.get('LANDING-001'), wr=world(r,m)
       const end={x:wr.x+Math.cos(angle(wr.rotation))*r.length/2,z:wr.z-Math.sin(angle(wr.rotation))*r.length/2}
-      if(!landing||Math.abs(wr.elevation+(r.rise??0)-world(landing,m).elevation)>.15||Math.abs(end.x-landing.x)>landing.width/2+.2||Math.abs(end.z-landing.z)>landing.length/2+.2)issue('Ramp and landing disconnected','Align the ramp end with the upper landing and goat floor.',['RAMP-001','LANDING-001'])
+      if(!landing||Math.abs(wr.elevation+(r.rise??0)-world(landing,m).elevation)>.15||!insidePolygon(end,footprintCorners(foot(landing)),.2))issue('Ramp and landing disconnected','Align the ramp end with the upper landing and goat floor.',['RAMP-001','LANDING-001'])
       if(!m.has('RAMP-MESH-001'))issue('Landing guard missing','Replace protective mesh and railings.',['LANDING-001'])
       for(const b of buildings.filter(b=>intersects(foot(r),b)))issue('Ramp footprint obstructed',`${r.name} crosses ${b.name}.`,[r.id,b.id])
     }
