@@ -263,7 +263,16 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       }
       break
     case 'frame':
-      if(variant==='column'){
+      if(variant==='tank-support'){
+        p.box(0,h-.16,0,w,.30,l,c,'steel')
+        for(const x of [-w*.42,w*.42])for(const z of [-l*.42,l*.42]){
+          p.box(x,h*.5,z,.32,h,.32,c,'steel')
+          p.beam([x,h*.04,z],[x,h*.84,-z],.14,c)
+          p.box(x,h*.5,z,.24,.20,l*.88,c,'steel')
+          p.beam([x,h,z],[x,h+3.3,z],.12,c)
+          p.beam([x,h+3.3,z],[-x,h+3.3,z],.11,c)
+        }
+      }else if(variant==='column'){
         p.box(0,.17,0,w*3,.34,l*3,foundation)
         p.box(0,.37,0,w*1.75,.13,l*1.75,c,'steel')
         p.box(0,h/2,0,w*.37,h,l,c,'steel')
@@ -380,6 +389,16 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       break
     }
     case 'stairs':{
+      if(variant==='tower-switchback'){
+        const steps=Math.ceil(h/4/.61), run=l*.72
+        for(let flight=0;flight<4;flight++){
+          const direction=flight%2?-1:1,z=(flight%2-.5)*w*.54,y=flight*h/4
+          for(let step=0;step<steps;step++)p.box(direction*((step+.5)*run/steps-run/2),y+(step+1)*h/4/steps,z,run/steps+.04,.14,w*.5,c,'steel')
+          p.box(direction*run*.58,y+h/4,0,l*.23,.16,w,c,'steel')
+          for(const side of [-1,1])p.beam([-direction*run/2,y+3,z+side*w*.28],[direction*run/2,y+h/4+3,z+side*w*.28],.10,c)
+        }
+        break
+      }
       const steps=Math.ceil(h/.61)
       for(let i=0;i<steps;i++) p.box((i+.5)*l/steps-l/2,(i+1)*h/steps-.075,0,l/steps+.05,.15,w,c,'steel')
       for(const z of [-w/2,w/2]){
@@ -437,7 +456,10 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       break
     }
     case 'pipe':
-      if(variant==='vertical') p.round(0,h/2,0,w/2,h,c,materialStyle)
+      if(variant==='linked-water'){
+        p.beam([-w/2,0,0],[-w/2,o.rise??0,0],l,c)
+        p.beam([-w/2,o.rise??0,0],[w/2,o.rise??0,0],l,c)
+      }else if(variant==='vertical') p.round(0,h/2,0,w/2,h,c,materialStyle)
       else p.round(0,h/2,0,l/2,w,c,materialStyle,new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2))
       break
     case 'drain': {
@@ -463,7 +485,29 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       else roofSlope(p,w+.4,l+.4,.56,1,'#b0b6a0',options.detail,h-.5)
       break
     case 'equipment':
-      if(variant==='drinker'){
+      if(variant==='nipple-rail'){
+        p.box(0,h*.72,0,w,.10,.14,'#4381a7','steel')
+        for(let i=0;i<Math.max(2,Math.floor(w));i++){
+          const x=((i+.5)/Math.max(2,Math.floor(w))-.5)*w
+          p.round(x,h*.57,0,.049,.15,'#b7b6ad','steel')
+          p.round(x,h*.45,0,.105,.055,'#b35539')
+        }
+      }else if(variant==='valve'||variant==='pump'){
+        p.round(0,h*.45,0,Math.min(w,l)*.34,h*.75,c,'steel')
+        p.box(0,h*.89,0,w*.66,.11,l*.23,'#4d96bb','steel')
+        p.box(0,h*.33,l*.38,w*.23,.16,l*.36,'#808f89','steel')
+      }else if(variant==='motorcycle'){
+        for(const z of [-l*.32,l*.32]) {
+          const axle=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2)
+          p.round(0,h*.23,z,h*.23,w*.21,'#272c29','rough',axle)
+          p.round(0,h*.23,z,h*.13,w*.23,'#9b9f91','steel',axle)
+        }
+        p.beam([0,h*.27,l*.32],[0,h*.79,l*.21],w*.21,steel)
+        p.beam([0,h*.34,-l*.32],[0,h*.62,l*.13],w*.19,steel)
+        p.egg(0,h*.68,l*.08,w*.58,h*.29,l*.34,'#605b4c')
+        p.box(0,h*.63,-l*.19,w*.39,.14,l*.24,'#32352e')
+        p.box(0,h*.85,l*.21,w*.8,.11,.15,'#9c9c8c','steel')
+      }else if(variant==='drinker'){
         p.round(0,.45,0,w*.48,.23,c)
         p.round(0,.57,0,w*.40,.045,'#81a6a1')
       }else if(variant==='trough'){

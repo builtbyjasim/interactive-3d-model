@@ -9,10 +9,10 @@ const allocations=[
   ['Pathways, chicken run and flexible space',2512.5]
 ] as const
 
-const vehicleIds=new Set(['ENTRY-001','ACCESS-001','VEHICLE-COURT-001','LOADING-001','PARKING-001','DISPATCH-APRON-001','UNLOADING-APRON-001','LOADING-RAMP-001'])
+export const vehicleIds=new Set(['ENTRY-001','ACCESS-001','VEHICLE-COURT-001','LOADING-001','PARKING-001','DISPATCH-APRON-001','UNLOADING-APRON-001','LOADING-RAMP-001'])
 function allocationIndex(o:Object3){
   if(o.parentId||o.zone==='Fodder cultivation')return -1
-  if(o.id==='SHED-001')return 0
+  if(o.id==='SHED-001'||o.id==='SHED-001-B')return 0
   if(o.id==='GOAT-YARD-001')return 1
   if(o.kind==='store'||o.id==='FODDER-PREP-001')return 2
   if(o.kind==='room')return 3
@@ -23,7 +23,7 @@ function allocationIndex(o:Object3){
   return -1
 }
 
-function clipped(subject:Point[],boundary:Point[],buffer=0){
+export function clipped(subject:Point[],boundary:Point[],buffer=0){
   return boundary.reduce((polygon,a,index)=>{
     const b=boundary[(index+1)%boundary.length]
     const limit=Math.hypot(b.x-a.x,b.z-a.z)*buffer
@@ -42,7 +42,7 @@ function clipped(subject:Point[],boundary:Point[],buffer=0){
 }
 
 // A vertical slice changes linearly between polygon vertices and edge intersections.
-function unionArea(polygons:Point[][]){
+export function unionArea(polygons:Point[][]){
   const edges=polygons.flatMap(p=>p.map((a,i)=>({a,b:p[(i+1)%p.length]})))
   const xs=new Set(polygons.flatMap(p=>p.map(v=>v.x)))
   for(const [index,{a,b}] of edges.entries())for(const {a:c,b:d} of edges.slice(index+1)){

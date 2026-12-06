@@ -1,3 +1,4 @@
+import {validatePlanning} from './planning'
 import source from './baseline.json'
 import {rebuildSite,validateSite} from './site'
 import {validateWasteAssumptions} from './waste'
@@ -22,11 +23,12 @@ export function descendants(id: string, farm: Farm) {
 }
 export function importFarm(input: unknown): Farm {
   if (!input || typeof input !== 'object') throw Error('Choose a Niyyah Farms project JSON file.')
-  const data = input as {farm?:unknown;schema?:number;label?:string;objects?:unknown[];site?: Farm['site'];wasteAssumptions?:unknown}
+  const data = input as {farm?:unknown;schema?:number;label?:string;objects?:unknown[];site?: Farm['site'];wasteAssumptions?:unknown;planning?:unknown}
   if (data.farm) return importFarm(data.farm)
   if ((data.schema !== 1 && data.schema !== 2) || typeof data.label !== 'string' || !Array.isArray(data.objects) || data.objects.length > 1500) throw Error('Unsupported scene schema or object count.')
   if(data.schema===2){if(!data.site)throw Error('The roadside site settings are missing.');validateSite(data.site)}
   if(data.wasteAssumptions!==undefined)validateWasteAssumptions(data.wasteAssumptions)
+  if(data.planning!==undefined)validatePlanning(data.planning)
   const ids = new Set<string>()
   for (const raw of data.objects) {
     if (!raw || typeof raw !== 'object') throw Error('Invalid scene object.')
@@ -53,5 +55,22 @@ export function importFarm(input: unknown): Farm {
       parent = map.get(parent)?.parentId
     }
   }
-  return farm.schema===2&&farm.site?rebuildSite(farm,farm.site):farm
+  return farm.schema===2&&farm.site?alignWaterConnections(rebuildSite(farm,farm.site)):farm
+}
+
+// Pipe location is derived from its connected facilities; diameter stays editable.
+export function alignWaterConnections(farm:Farm):Farm {
+  if(farm.designId!=='v3.0')return farm
+  const map=byId(farm)
+  return {...farm,objects:farm.objects.map(o=>{
+    if(o.variant!=='linked-water')return o
+    const a=map.get(o.related?.[0]??''),b=map.get(o.related?.[1]??'')
+    if(!a||!b)return o
+    const start=world(a,map),end=world(b,map)
+    const low=start.elevation<=end.elevation?start:end
+    const high=low===start?end:start
+    return {...o,x:(start.x+end.x)/2,z:(start.z+end.z)/2,elevation:low.elevation,
+      rotation:Math.atan2(low.z-high.z,high.x-low.x)*180/Math.PI,
+      width:Math.max(.05,Math.hypot(end.x-start.x,end.z-start.z)),rise:high.elevation-low.elevation}
+  })}
 }

@@ -12,8 +12,8 @@ export type LabelSettings={
 type Rect={left:number;right:number;top:number;bottom:number}
 const overlaps=(a:Rect,b:Rect)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
 
-export default function FacilityLabels({map,objects,selected,settings,vehiclePose,nodes}:{
-  map:Map<string,Object3>;objects:Object3[];selected:string|null;settings:LabelSettings;
+export default function FacilityLabels({map,objects,selected,settings,vehiclePose,nodes,interior}:{
+  map:Map<string,Object3>;objects:Object3[];selected:string|null;settings:LabelSettings;interior:boolean;
   vehiclePose?:{x:number;z:number;elevation:number};nodes:RefObject<Map<string,HTMLButtonElement>>
 }){
   const position=useMemo(()=>new Vector3(),[])
@@ -50,6 +50,7 @@ export default function FacilityLabels({map,objects,selected,settings,vehiclePos
       const orthographic='zoom' in camera&&!('fov' in camera)
       const projected=orthographic?Math.sqrt(area)*camera.zoom:Math.sqrt(area)*size.height/Math.max(1,distance)*1.07
       const force=settings.mode==='all'||settings.mode==='selected'||active
+      if(!force&&interior&&(object.polygon||distance>40||Math.abs(camera.position.y-at.elevation)>8))continue
       if(!force&&(object.facilityDetail?(!settings.details||projected<34):projected<18))continue
       position.y+=object.polygon?.length?1:Math.min(2.3,.5+h*.11)
       position.project(camera)

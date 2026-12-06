@@ -1,3 +1,4 @@
+import {yardModes,type YardMode} from './FarmPlanning'
 import {useState} from 'react'
 import {bounds,polygonArea,resizeSite,siteSpans,siteZones} from '../data/site'
 import {forwardExitScreen} from '../validation/alternatives'
@@ -79,13 +80,18 @@ export function Agriculture({farm,select}:{farm:Farm;select:(id:string)=>void}){
   </div>
 }
 
-export function VehicleControls({plan,exit,progress,playing,play,pause,reset,select,close}:{plan:VehiclePlan;exit?:ReturnType<typeof forwardExitScreen>;progress:number;playing:boolean;play:()=>void;pause:()=>void;reset:()=>void;select:(id:string)=>void;close:()=>void}){
+export function VehicleControls({plan,exit,progress,playing,play,pause,reset,select,close,yard}:{plan:VehiclePlan;exit?:ReturnType<typeof forwardExitScreen>;progress:number;playing:boolean;play:()=>void;pause:()=>void;reset:()=>void;select:(id:string)=>void;close:()=>void;yard?:{mode:YardMode;cleared:boolean;setMode:(mode:YardMode)=>void;setCleared:(value:boolean)=>void}}){
   const blocked=!!plan.problem&&progress>=plan.stop
   return <section className="vehicle-panel" aria-label="Vehicle simulation">
     <header><div><strong>Pickup route</strong><small>{blocked?'Stopped at obstruction':progress>=1?'Route complete':plan.pose(progress).phase}</small></div><button className="button" onClick={close}>Close</button></header>
+    {yard&&<div className="yard-controls"><label>Courtyard operating mode <select aria-label="Courtyard operating mode" value={yard.mode} onChange={e=>yard.setMode(e.target.value as YardMode)}>{yardModes.map(mode=><option key={mode}>{mode}</option>)}</select></label>
+      {yard.mode===yardModes[0]?<small>Exercise enabled · vehicle access closed. After delivery, remove barriers and clean and disinfect before releasing animals.</small>:<label className="check-field"><input type="checkbox" checked={yard.cleared} onChange={e=>yard.setCleared(e.target.checked)}/> Animals secured and yard clear</label>}
+      {yard.mode===yardModes[1]&&<small>Use the temporary separator and supervised loading interface.</small>}
+      {yard.mode===yardModes[2]&&<small>Unload at the shared feed stop. Clear the pickup before releasing animals.</small>}
+    </div>}
     <progress max="1" value={progress} aria-label="Pickup route progress"/>
     <div className="vehicle-actions">
-      <button className="button primary" onClick={playing?pause:play} disabled={blocked}>{playing?'Pause':'Play'}</button>
+      <button className="button primary" disabled={blocked||!!yard&&(yard.mode===yardModes[0]||!yard.cleared)} onClick={playing?pause:play}>{playing?'Pause':'Play'}</button>
       <button className="button" onClick={reset}>Reset</button>
       <button className="button" onClick={()=>select(plan.vehicle.id)}>Dimensions</button>
     </div>
@@ -99,7 +105,7 @@ export function VehicleControls({plan,exit,progress,playing,play,pause,reset,sel
 
 export function siteLabel(farm:Farm){
   if(!farm.site)return '120 × 60 ft site'
-  if(farm.designId==='v2.1'||farm.designId==='v2.2'){
+  if(farm.designId==='v2.1'||farm.designId==='v2.2'||farm.designId==='v3.0'){
     const {frontage,depth}=siteSpans(farm.site)
     return `${number(frontage)} ft frontage · ${number(depth)} ft depth`
   }

@@ -4,7 +4,7 @@ import {insidePolygon,siteZones} from '../data/site'
 import {axes,footprintCorners,intersects,objectFootprint} from './footprints'
 
 export function forwardExitScreen(farm:Farm){
-  const map=byId(farm), pickup=map.get('PICKUP-001'),court=map.get('VEHICLE-COURT-001')
+  const map=byId(farm), pickup=map.get('PICKUP-001'),court=map.get(farm.designId==='v3.0'?'GOAT-YARD-001':'VEHICLE-COURT-001')
   if(!pickup||!court)return
   // Outside front/rear body corner, using the same buffer as the route sweep.
   const outsideRadius=Math.hypot((pickup.turnRadius??19)+pickup.width/2+.35,pickup.length/2+.35)

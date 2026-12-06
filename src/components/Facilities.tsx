@@ -69,8 +69,9 @@ export function WasteCapacity({farm,save,focus}:{farm:Farm;save:(assumptions:Was
   if(!plan)return null
   return <div className="dialog-body">
     <article className="summary-grid"><div><small>Covered station</small><strong>{number(plan.area)} ft²</strong></div>
-      <div><small>Brief reservation</small><strong>{wasteReservation} ft²</strong></div><div><small>Reservation shortfall</small><strong>{number(plan.shortfall)} ft²</strong></div></article>
-    <dl className="data-list zone-list">{plan.rows.map(row=><div key={row.name}><dt>{row.name}</dt><dd>{number(row.area)} / {row.target} ft²</dd></div>)}</dl>
+      <div><small>Brief reservation</small><strong>{farm.designId==='v3.0'?'450–600':wasteReservation} ft²</strong></div>
+      <div><small>{farm.designId==='v3.0'?'Below range minimum':'Reservation shortfall'}</small><strong>{number(farm.designId==='v3.0'?Math.max(0,450-plan.area):plan.shortfall)} ft²</strong></div></article>
+    <dl className="data-list zone-list">{plan.rows.map(row=><div key={row.name}><dt>{row.name}</dt><dd>{number(row.area)}{farm.designId!=='v3.0'?' / '+row.target:''} ft²</dd></div>)}</dl>
     <form className="revision-form" onSubmit={e=>{
       e.preventDefault()
       try{validateWasteAssumptions(draft);save(draft);setError('')}
@@ -78,7 +79,7 @@ export function WasteCapacity({farm,save,focus}:{farm:Farm;save:(assumptions:Was
     }}>
       <h3>Local waste assumptions</h3>
       <p className="muted">Enter locally supported rates, densities and fill limits. Estimates exclude rainfall, process losses and wash-water generation.</p>
-      <div className="master-grid">{wasteFields.map(({key,label,max})=><label className="property-field" key={key}><span>{label}</span><input aria-label={label} type="number" step={key==='chickens'?1:'any'} max={max} min=".001" placeholder="Awaiting input" value={draft[key]??''} onChange={e=>{
+      <div className="master-grid">{wasteFields.filter(field=>farm.designId!=='v3.0'||field.key!=='chickens').map(({key,label,max})=><label className="property-field" key={key}><span>{label}</span><input aria-label={label} type="number" step={key==='chickens'?1:'any'} max={max} min=".001" placeholder="Awaiting input" value={draft[key]??''} onChange={e=>{
         const n=e.currentTarget.valueAsNumber
         setDraft(previous=>({...previous,[key]:Number.isFinite(n)?n:undefined}))
       }}/></label>)}</div>

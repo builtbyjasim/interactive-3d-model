@@ -15,3 +15,5 @@ Run `npm ci`, `npm test` and `npm run build`. Serve `dist/` with `npm run previe
 5. Deploy with owner authorization. Verify the deployed URL on the intended devices and check that a clean browser opens the approved baseline.
 
 The core application has no backend, secret credentials, paid asset dependency or browser-side API key. Browser-local revisions belong to the origin and device. Use project JSON to transfer drafts.
+
+V3.0 is available for local owner review on http://127.0.0.1:5174/. Concept acceptance covers relative zoning. Publish after the owner separately authorizes deployment.

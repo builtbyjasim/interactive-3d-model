@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0 — Reverse-L commercial farm
+
+- Added the preserved-site reverse-L concept with independently editable elevated livestock wings.
+- Consolidated feed, staff accommodation, water utilities, health and covered waste and modeled three shared-yard operating modes.
+- Added farm, water, feed and construction planning with explicit capacity and circulation constraints.
+
 ## 2.2.0 — Detailed facilities and safety
 
 - Added the V2.2 snapshot, clickable floating facility labels and a searchable directory with a calculated area schedule.

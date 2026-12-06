@@ -7,10 +7,10 @@ export const routeId='VEHICLE-ROUTE-001'
 const steps=240
 export type VehiclePose = {x:number;z:number;elevation:number;rotation:number;phase:string}
 
-export function vehiclePlan(farm:Farm){
+export function vehiclePlan(farm:Farm,delivery:'animals'|'feed'='animals'){
   const site=farm.site
   const objects=byId(farm)
-  const vehicle=objects.get(vehicleId),gate=objects.get('GATE-001'),ramp=objects.get('ENTRY-001'),bay=objects.get('DISPATCH-APRON-001')
+  const vehicle=objects.get(vehicleId),gate=objects.get('GATE-001'),ramp=objects.get('ENTRY-001'),bay=objects.get(delivery==='feed'&&farm.designId==='v3.0'?'FEED-DROP-001':'DISPATCH-APRON-001')
   if(!site||!vehicle||!gate||!ramp||!bay||!objects.has(routeId))return
   const [a,,,b]=site.corners
   const span=Math.hypot(b.x-a.x,b.z-a.z)
@@ -48,9 +48,9 @@ export function vehiclePlan(farm:Farm){
     const dx=east.x*Math.cos(angle)+south.x*Math.sin(angle)
     const dz=east.z*Math.cos(angle)+south.z*Math.sin(angle)
     return {x:gate.x+east.x*u+south.x*v,z:gate.z+east.z*u+south.z*v,elevation:elevationAt(u)+.035,
-      rotation:Math.atan2(-dz,dx)*180/Math.PI,phase:outbound?'Reversing to road':progress>=.54?'Parked at loading bay':u<0?'Approaching gate':u<ramp.length?'Descending entrance':'Approaching loading bay'}
+      rotation:Math.atan2(-dz,dx)*180/Math.PI,phase:outbound?'Reversing to road':progress>=.54?(delivery==='feed'?'Stopped at shared feed-delivery position':'Parked at loading bay'):u<0?'Approaching gate':u<ramp.length?'Descending entrance':'Approaching loading bay'}
   }
-  const obstacles=farm.objects.filter(o=>o.id!==vehicleId&&([
+  const obstacles=farm.objects.filter(o=>o.id!==vehicleId&&o.variant!=='yard-closure'&&([
     'shed','room','store','station','compost','tank','pen','chicken','frame','equipment','stairs','sign','mesh','gate'
   ].includes(o.kind)||o.kind==='ramp'&&o.id!==ramp.id)&&!o.parentId&&o.id!==gate.id)
   const footprints=obstacles.map(o=>objectFootprint(o,objects))

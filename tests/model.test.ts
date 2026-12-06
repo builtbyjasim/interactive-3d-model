@@ -1,3 +1,4 @@
+import {farmPlanning} from '../src/data/planning'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {baseline,byId,descendants,importFarm,world} from '../src/data/model'
@@ -232,4 +233,44 @@ test('V2.2 waste estimates require supported assumptions and update with editabl
   assert.ok(dung.capacity!>0&&dung.days!<30)
   assert.ok(bigger.capacity!>dung.capacity!)
   assert.ok(validate(modeled).some(f=>f.title==='Collection interval exceeds modeled storage'))
+})
+
+test('V3 preserves the site and connects two independently editable, non-overlapping livestock wings',()=>{
+  const scene=repositoryVersions[0]
+  const farm=importFarm(scene.farm)
+  const map=byId(farm)
+  assert.equal(scene.id,'v3.0')
+  assert.equal(scene.approved,false)
+  assert.equal(sceneFileFor(farm),'reverse-l-v3.json')
+  assert.deepEqual(farm.site,repositoryVersions.find(v=>v.id==='v2.2')?.farm.site)
+  for(const id of ['FLOOR-001','FLOOR-001-B']) assert.equal(world(map.get(id)!,map).elevation,8)
+  assert.equal(areas(farm).totals['Livestock housing'],4950)
+  assert.deepEqual(farm.objects.filter(o=>o.kind==='store').map(o=>o.id),['FEED-DRY-001','FEED-GOAT-001'])
+  assert.equal(farm.objects.filter(o=>o.id==='WASTE-STATION-001').length,1)
+  const strip=['BATH-001','WATER-TANK-001','OWNER-ROOM-001','SUN-SHELTER-001','SHED-001-B']
+  const positions=strip.map(id=>world(map.get(id)!,map).x)
+  assert.deepEqual(positions,[...positions].sort((a,b)=>a-b))
+  assert.deepEqual(validate(farm).filter(f=>f.level==='conflict'),[])
+  assert.equal(vehiclePlan(farm)?.stop,1)
+  assert.equal(vehiclePlan(farm,'feed')?.stop,1)
+  assert.notEqual(vehiclePlan(farm,'feed')?.pose(.54).z,vehiclePlan(farm)?.pose(.54).z)
+  assert.ok(forwardExitScreen(farm)!.shortfall>0)
+  const moved=updateObject(farm,'SHED-001-B',{x:90})
+  assert.ok(validate(moved).some(f=>f.title==='Outside assigned parcel'))
+})
+
+test('V3 links water geometry and separates occupancy, area and entered demand',()=>{
+  const farm=repositoryVersions[0].farm
+  const updated=importFarm({...updateObject(farm,'BOREWELL-001',{x:-42}),planning:{
+    currentGoats:20,chickens:30,activePens:4,goatWaterL:5,chickenWaterL:1,domesticL:30,backupDays:2,
+  }})
+  assert.ok(byId(updated).get('WATER-CONNECTION-001')!.x>byId(farm).get('WATER-CONNECTION-001')!.x)
+  const p=farmPlanning(updated)
+  assert.equal(p.activeCount,4)
+  assert.equal(p.outdoorLimit,61)
+  assert.equal(p.dailyWater,160)
+  assert.equal(p.stageWater,320)
+  assert.equal(p.dryDemand,660)
+  assert.equal(wastePlan({...updated,wasteAssumptions:{goatSolidsKg:1}})?.outputs[0].daily,20)
+  assert.throws(()=>importFarm({...updated,planning:{currentGoats:120,targetGoats:100}}))
 })

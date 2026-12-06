@@ -320,3 +320,9 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green);f
 .vehicle-panel details{margin-top:7px}.vehicle-panel summary{color:#604928;cursor:pointer}
 @media(max-width:600px){.facility-label{max-width:128px;min-height:36px;padding-inline:5px}.facility-label strong{font-size:.72rem}.facility-label small{font-size:.64rem}}
 @media(max-width:1140px){.viewport-toolbar:has(.master-tools button[aria-label="Facility labels"]){height:auto;min-height:43px;flex-wrap:wrap;padding-block:4px}.viewport-toolbar:has(.master-tools button[aria-label="Facility labels"]) .master-tools{order:3;width:100%}}
+
+.yard-controls { display:grid; gap:.4rem; margin:.5rem 0; }
+.yard-controls > label:first-child { display:grid; gap:.25rem; }
+.yard-controls select { font:inherit; max-width:100%; }
+.revision-form fieldset { min-width:0; border:1px solid #d8dace; border-radius:6px; padding:.8rem; }
+.revision-form legend { padding:0 .3rem; font-weight:600; }

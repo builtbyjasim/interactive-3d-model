@@ -1,6 +1,6 @@
 import {create} from 'zustand'
 import {persist} from 'zustand/middleware'
-import {importFarm} from '../data/model'
+import {alignWaterConnections,importFarm} from '../data/model'
 import {repositoryVersions,sourceDesignId} from '../data/versions'
 import type {Farm, Revision} from '../types/farm'
 
@@ -20,7 +20,7 @@ export const useWorkspace=create<Workspace>()(persist((set,get)=>({
   farm:latest.farm, selected:'SHED-001',past:[],future:[],revisions:[],current:latest.id,baseId:latest.id,history:[],
   select:selected=>set({selected}),
   commit:(farm,action,selected=get().selected)=>set(s=>({
-    farm,selected:matchingSelection(farm,selected),past:[...s.past.slice(-39),frame(s,action)],future:[],
+    farm:alignWaterConnections(farm),selected:matchingSelection(farm,selected),past:[...s.past.slice(-39),frame(s,action)],future:[],
     current:null,baseId:sourceDesignId(farm)===sourceDesignId(s.farm)?s.baseId:sourceDesignId(farm),history:addHistory(s.history,action)
   })),
   undo:()=>set(s=>{

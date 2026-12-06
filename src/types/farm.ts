@@ -1,3 +1,5 @@
+import type {FarmPlanning} from '../data/planning'
+
 export const kinds = ['site','road','path','shed','floor','roof','frame','mesh','gate','pen','chicken','room','store','ramp','stairs','fan','curtain','shade','tank','pipe','drain','tray','compost','door','window','equipment','sign','animals','parcel','corner','crop','vehicle','route','station'] as const
 export const zones = ['Site & access','Livestock housing','Feed storage','Accommodation','Health & quarantine','Waste management','Water & utilities','Animal movement','Fodder cultivation'] as const
 export const layers = ['Roof','Goat floor','Chicken floor','Structure','Safety mesh','Boundary','Curtains','Shade nets','Animals','Equipment','Plumbing','Electrical','Waste'] as const
@@ -23,7 +25,7 @@ export type Object3 = {
   polygon?: Point[]; crop?: string; rowSpacing?: number; irrigation?: string; yieldPerCut?: number; cutsPerYear?: number; dryMatterPercent?: number; wheelbase?: number; turnRadius?: number;
   facility?:FacilityGroup; facilityDetail?:boolean; notes?: string; related?: string[]; revision?: string;
 }
-export type Farm = { schema: 1 | 2; label: string; designId?: string; objects: Object3[]; site?: SitePlan; wasteAssumptions?:WasteAssumptions }
+export type Farm = { schema: 1 | 2; label: string; designId?: string; objects: Object3[]; site?: SitePlan; wasteAssumptions?:WasteAssumptions; planning?:Partial<FarmPlanning> }
 export type Revision = { id: string; name: string; date: string; approved: boolean; farm: Farm; parentId?: string; summary?: string }
 export type Quality = 'Low' | 'Medium' | 'High'
 export type Season = 'Summer' | 'Winter' | 'Monsoon'

@@ -12,11 +12,11 @@ import type {Farm,Layer,Object3,Quality,Season} from '../types/farm'
 import FacilityLabels, {type LabelSettings} from './FacilityLabels'
 import type {Preset} from './settings'
 export type CameraRequest={key:number;mode:Preset|'Fit farm'|'Focus selection'}
-export type Inspection={hidden:Layer[];cutaway:boolean;section:boolean;isolate:boolean;dimensions:boolean;waste:boolean;flowAnimation:boolean;expansion:boolean;curtain:number}
+export type Inspection={hidden:Layer[];cutaway:boolean;section:boolean;isolate:boolean;dimensions:boolean;waste:boolean;water:boolean;flowAnimation:boolean;expansion:boolean;curtain:number}
 export type Manipulation='Select'|'Move'|'Rotate'|'Resize'
 export type RenderHandle={gl:T.WebGLRenderer;geometry:T.Group}
 type Props={
-  farm:Farm; labelSettings:LabelSettings; labelNodes:RefObject<Map<string,HTMLButtonElement>>; vehiclePlan?:VehiclePlan; vehicleProgress:number|null;selected:string|null;select:(id:string|null)=>void;update:(id:string,patch:Partial<Object3>)=>void;
+  farm:Farm; transport:boolean; yardOpen:boolean; labelSettings:LabelSettings; labelNodes:RefObject<Map<string,HTMLButtonElement>>; vehiclePlan?:VehiclePlan; vehicleProgress:number|null;selected:string|null;select:(id:string|null)=>void;update:(id:string,patch:Partial<Object3>)=>void;
   inspection:Inspection;season:Season;quality:Quality;camera:CameraRequest;ortho:boolean;
   zoom:number;zoomKey:number;syncZoom:(n:number)=>void;mode:Manipulation;pan:boolean;handle:RefObject<RenderHandle|null>
 }
@@ -178,7 +178,20 @@ function Flow({points,color,offset,animate}:{points:T.Vector3[];color:string;off
 function segments(line:T.BufferGeometry,points:T.Vector3[]){
   line.setIndex(points.slice(1).flatMap((_,i)=>[i,i+1]));return line
 }
-function Waste({map,vertical,refined,animate}:{map:Map<string,Object3>;vertical:boolean;refined:boolean;animate:boolean}){
+function WaterFlows({map,selected,animate}:{map:Map<string,Object3>;selected:string|null;animate:boolean}){
+  const pipes=[...map.values()].filter(o=>o.variant==='linked-water'&&
+    (o.id===selected||o.related?.includes(selected??'')||Number(o.id.split('-').at(-1))<=9))
+  return <group userData={{editorOverlay:true}}>{pipes.map((pipe,index)=>{
+    const a=map.get(pipe.related?.[0]??''),b=map.get(pipe.related?.[1]??'')
+    if(!a||!b)return null
+    const from=world(a,map),to=world(b,map),y=Math.max(from.elevation,to.elevation)+.12
+    const points=[new T.Vector3(from.x,from.elevation+.12,from.z),new T.Vector3(from.x,y,from.z),
+      new T.Vector3(to.x,y,to.z),new T.Vector3(to.x,to.elevation+.12,to.z)]
+      .filter((p,i,list)=>i===0||p.distanceTo(list[i-1])>.01)
+    return points.length>1?<Flow key={pipe.id} points={points} color="#349fdf" offset={index*.13} animate={animate}/>:null
+  })}</group>
+}
+function Waste({map,vertical,refined,reverse,animate}:{map:Map<string,Object3>;vertical:boolean;refined:boolean;reverse:boolean;animate:boolean}){
   const flowPoint=(id:string,along=0)=>{
     const object=map.get(id)
     if(!object)return []
@@ -197,7 +210,17 @@ function Waste({map,vertical,refined,animate}:{map:Map<string,Object3>;vertical:
     {id:'Compost and curing',color:'#7cad61',objects:['GOAT-DUNG-BAY-001','COMPOST-001','CURING-BAY-001']},
     {id:'Leachate',color:'#d17cc0',objects:['COMPOST-001','LEACHATE-CHANNEL-001','LEACHATE-001']},
   ]:flows
-  return <>{reviewedFlows.map((flow,index)=>{
+  const allFlows=reverse?[...reviewedFlows.map(flow=>{
+    if(flow.id==='Solids')return {...flow,objects:['FLOOR-001','TRAY-003','WASTE-TRANSFER-A','GOAT-DUNG-BAY-001']}
+    if(flow.id==='Urine')return {...flow,objects:['TRAY-002','WASTE-LINE-001','URINE-001']}
+    if(flow.id==='Litter')return {...flow,objects:['CHICKEN-ZONE-004','WASTE-TRANSFER-A','CHICKEN-LITTER-BAY-001']}
+    if(flow.id==='Sanitary')return {...flow,objects:['BATH-001','SANITARY-PIPE-001','SANITARY-SUMP-001']}
+    return flow
+  }),{id:'Wing B solids',color:'#b77a32',objects:['FLOOR-001-B','TRAY-003-B','WASTE-TRANSFER-B','WASTE-TRANSFER-A','GOAT-DUNG-BAY-001']},
+  {id:'Wing B urine',color:'#e7b845',objects:['TRAY-002-B','WASTE-LINE-001-B','URINE-001']},
+  {id:'Wing B litter',color:'#9e5b40',objects:['CHICKEN-ZONE-002-B','WASTE-TRANSFER-B','CHICKEN-LITTER-BAY-001']},
+  {id:'Wing B stormwater',color:'#4cace4',objects:['DOWNPIPE-3-1-B','DRAIN-N','DRAIN-E','STORM-SUMP-001']}]:reviewedFlows
+  return <group userData={{editorOverlay:true}}>{allFlows.map((flow,index)=>{
     let points=flow.objects.flatMap(id=>flowPoint(id))
     if(vertical&&flow.id==='Rainwater')points=[...flowPoint('DOWNPIPE-1-2'),...channel('DRAIN-N',-1),...channel('DRAIN-N',1),
       ...channel('DRAIN-E',-1),...channel('DRAIN-E',1),...flowPoint('STORM-SUMP-001')]
@@ -205,7 +228,7 @@ function Waste({map,vertical,refined,animate}:{map:Map<string,Object3>;vertical:
       ...channel('DRAIN-E',-1),...channel('DRAIN-E',1),...flowPoint('STORM-SUMP-001')]
     if(vertical&&flow.id==='Field drainage')points=[...channel('AG-DRAIN-001',-1),...channel('AG-DRAIN-001',1),...channel('DRAIN-W',1)]
     return points.length>1?<Flow key={flow.id} points={points} color={flow.color} offset={index*.14} animate={animate}/>:null
-  })}</>
+  })}</group>
 }
 function Expansion({roadside}:{roadside:boolean}){
   return <group position={roadside?[172,-.4,52]:[-103,-.4,-26]}>
@@ -271,6 +294,7 @@ function CameraRig({props,map}:{props:Props;map:Map<string,Object3>}){
       return {pos:new T.Vector3(v.x,v.elevation,v.z),rotation:angle(v.rotation),w:o.width,l:o.length}
     }
     const {mode}=props.camera
+    const reverse=newest.current.farm.designId==='v3.0'
     let target=new T.Vector3(0,1,10),position=new T.Vector3(79,87,108)
     const aspect=size.width/Math.max(1,size.height)
     const fit=aspect<1.2?Math.min(1.62,1+(1.2-aspect)*.65):1
@@ -281,32 +305,39 @@ function CameraRig({props,map}:{props:Props;map:Map<string,Object3>}){
         position=target.clone().add(new T.Vector3(-54,66,80))
         break
       }
-      case 'Front exterior':position.set(7,22,110);break
-      case 'Rear exterior':position.set(-12,24,-110);break
-      case 'Left exterior':position.set(-115,22,3);break
-      case 'Right exterior':position.set(115,22,2);break
+      case 'Front exterior':reverse?position.set(-115,22,3):position.set(7,22,110);break
+      case 'Rear exterior':reverse?position.set(115,24,-3):position.set(-12,24,-110);break
+      case 'Left exterior':reverse?position.set(7,22,-110):position.set(-115,22,3);break
+      case 'Right exterior':reverse?position.set(7,22,110):position.set(115,22,2);break
       case 'Top view':
-        if(newest.current.farm.site){target.z=0;position.set(0,240,.05)}
+        if(newest.current.farm.site){target.z=0;reverse?position.set(-.05,240,0):position.set(0,240,.05)}
         else position.set(0,143,.05)
         break
+      case 'Water supply inspection':{
+        target=pose('WATER-TANK-001',[-44,20,99]).pos.clone().add(new T.Vector3(16,-13,-17))
+        position=target.clone().add(new T.Vector3(-40,67,51))
+        break
+      }
       case 'Feed warehouse interior':
       case 'Owner room interior':
       case 'Goat floor interior':
       case 'Chicken floor interior':
+      case 'Goat floor interior B':
+      case 'Chicken floor interior B':
       case 'Waste inspection':{
-        if(mode==='Waste inspection'&&newest.current.farm.designId==='v2.2'){
+        if(mode==='Waste inspection'&&(reverse||newest.current.farm.designId==='v2.2')){
           const station=pose('WASTE-STATION-001',[45,0,25]).pos
           target=station.clone().add(new T.Vector3(-7,2,5))
           position=target.clone().add(new T.Vector3(33,45,55))
           break
         }
         const room=mode==='Feed warehouse interior'||mode==='Owner room interior'
-        const id=mode==='Feed warehouse interior'?'FEED-DRY-001':mode==='Owner room interior'?'OWNER-ROOM-001':'SHED-001'
+        const id=mode==='Feed warehouse interior'?'FEED-DRY-001':mode==='Owner room interior'?'OWNER-ROOM-001':mode.endsWith(' B')?'SHED-001-B':'SHED-001'
         const o=pose(id,[0,0,0])
-        const y=mode==='Goat floor interior'?12.45:mode==='Waste inspection'?6.5:4.2
+        const y=mode.startsWith('Goat floor')?12.45:mode==='Waste inspection'?6.5:4.2
         const offset=(x:number,z:number)=>new T.Vector3(x,y,z).applyAxisAngle(new T.Vector3(0,1,0),o.rotation).add(o.pos)
-        position=offset(room?0:-o.w*.43,room?o.l*.34:mode==='Chicken floor interior'?8:0)
-        target=offset(room?-.4:o.w*.37,room?-o.l*.31:mode==='Chicken floor interior'?2:0)
+        position=offset(room?0:-o.w*.43,room?o.l*.34:mode.startsWith('Chicken floor')?8:0)
+        target=offset(room?-.4:o.w*.37,room?-o.l*.31:mode.startsWith('Chicken floor')?2:0)
         break
       }
       case 'Focus selection':{
@@ -328,7 +359,7 @@ function CameraRig({props,map}:{props:Props;map:Map<string,Object3>}){
     }
     if(newest.current.farm.site&&mode!=='Top view'&&['Aerial overview','Fit farm'].includes(mode)&&!newest.current.inspection.expansion){
       target.set(-8,3,2)
-      position.set(-125,220,170)
+      reverse?position.set(-165,220,58):position.set(-125,220,170)
     }
     const overview=mode==='Aerial overview'||mode==='Fit farm'||mode==='Top view'||(!!newest.current.farm.site&&mode.endsWith('exterior'))
     if(overview)position=framePosition(position,target,aspect,m,newest.current.inspection.expansion).position
@@ -396,6 +427,8 @@ function World(props:Props){
   const visible=useMemo(()=>{
     const isolated=inspection.isolate&&props.selected?descendants(props.selected,props.farm):null
     return props.farm.objects.filter(o=>{
+      if(o.variant==='transport-barrier'&&!props.transport||o.variant==='yard-closure'&&props.yardOpen)return false
+      if(o.variant==='linked-water'&&!inspection.water&&o.id!==props.selected)return false
       if(o.kind==='route'||(isolated&&!isolated.has(o.id)))return false
       if(inspection.cutaway&&(o.id==='ROOF-002'||o.layer==='Roof'&&o.parentId!=='SHED-001'||o.layer==='Safety mesh'&&o.z>0||o.layer==='Curtains'||o.layer==='Shade nets'))return false
       let current:Object3|undefined=o
@@ -405,12 +438,13 @@ function World(props:Props){
       }
       return true
     })
-  },[props.farm,props.selected,inspection.hidden,inspection.cutaway,inspection.isolate,map])
+  },[props.farm,props.selected,inspection.hidden,inspection.cutaway,inspection.isolate,inspection.water,props.transport,props.yardOpen,map])
   useEffect(()=>{
     if(content.current)props.handle.current={gl,geometry:content.current}
     return ()=>{props.handle.current=null}
   },[gl,props.handle])
-  const refined=props.farm.designId==='v2.2'
+  const reverse=props.farm.designId==='v3.0'
+  const refined=reverse||props.farm.designId==='v2.2'
   const activePose=props.vehicleProgress===null?undefined:props.vehiclePlan?.pose(props.vehicleProgress)
   const ground=props.farm.site?.groundElevation??0
   const extent=props.farm.site?156:97
@@ -429,11 +463,12 @@ function World(props:Props){
       {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={inspection} refined={refined}/>)}
     </group>
     {props.vehiclePlan&&(props.vehicleProgress!==null||props.selected===routeId)&&<VehicleRoute plan={props.vehiclePlan} selected={props.selected===routeId} onSelect={()=>props.select(routeId)}/>}
-    {inspection.waste&&<Waste map={map} vertical={props.farm.designId==='v2.1'||props.farm.designId==='v2.2'} refined={refined} animate={inspection.flowAnimation}/>}
+    {inspection.water&&reverse&&<WaterFlows map={map} selected={props.selected} animate={inspection.flowAnimation}/>}
+    {inspection.waste&&<Waste map={map} reverse={reverse} vertical={props.farm.designId==='v2.1'||refined} refined={refined} animate={inspection.flowAnimation}/>}
     {inspection.expansion&&<Expansion roadside={!!props.farm.site}/>}
     {selected&&!selected.locked&&props.mode!=='Select'&&visible.includes(selected)&&<Gizmo key={selected.id} o={selected} map={map} mode={props.mode} update={props.update}/>}
     {props.farm.objects.some(o=>o.facility)&&<FacilityLabels map={map} objects={visible}
-      settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
+      interior={reverse&&props.camera.mode.includes('interior')} settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
     <CameraRig props={props} map={map}/>
   </>
 }

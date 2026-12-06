@@ -1,5 +1,15 @@
 [
   {
+    "id": "v3.0",
+    "name": "V3.0 — Reverse-L Space Optimization & Low-Investment Commercial Farm",
+    "parentId": "v2.2",
+    "date": "2026-12-06",
+    "summary": "Owner-accepted conceptual zoning with two connected livestock wings, shared courtyard and automatic water planning.",
+    "sceneFile": "reverse-l-v3.json",
+    "sceneSchema": 2,
+    "approved": false
+  },
+  {
     "id": "v2.2",
     "name": "V2.2 — Detailed Facilities, Waste Management & Safety Refinement",
     "parentId": "v2.1",

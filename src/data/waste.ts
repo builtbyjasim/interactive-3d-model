@@ -1,3 +1,4 @@
+import {planningDefaults} from './planning'
 import {wasteAssumptionKeys,type Farm,type WasteAssumptions} from '../types/farm'
 
 export const stationId='WASTE-STATION-001'
@@ -37,14 +38,15 @@ export function wastePlan(farm:Farm){
   const map=new Map(farm.objects.map(o=>[o.id,o]))
   const station=map.get(stationId)
   if(!station)return
-  const assumptions=farm.wasteAssumptions??{}
+  const assumptions={...farm.wasteAssumptions}
+  if(farm.designId==='v3.0')assumptions.chickens=farm.planning?.chickens??planningDefaults.chickens
   const area=station.width*station.length
   const rows=stationBays.map(row=>({...row,area:row.ids.reduce((sum,id)=>{
     const o=map.get(id)
     return sum+(o?o.width*o.length:0)
   },0)}))
   const fill=assumptions.fillPercent?assumptions.fillPercent/100:undefined
-  const goats=farm.objects.filter(o=>o.kind==='pen').reduce((sum,o)=>sum+(o.count??0),0)
+  const goats=farm.designId==='v3.0'?(farm.planning?.currentGoats??planningDefaults.currentGoats):farm.objects.filter(o=>o.kind==='pen').reduce((sum,o)=>sum+(o.count??0),0)
   const solids=(id:string,density:number|undefined)=>{
     const o=map.get(id)
     return o&&fill&&density?o.width*o.length*o.height*.3048**3*fill*density:undefined

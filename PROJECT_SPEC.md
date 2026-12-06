@@ -1206,3 +1206,7 @@ V2.1 supersedes the default orientation with 225 ft of west-side road frontage a
 ## Facility and safety refinement
 
 V2.2 retains the V2.1 portrait site and adds an annotated facility directory, waste capacity planning, and vehicle and yard screens. Preserve V1.0, V2.0 and V2.1 and retain the recorded layout and sizing concerns for owner review. [V2.2 requirements](docs/V2.2-BRIEF.md) · [V2.2 design assumptions](docs/ROADSIDE-V2.2.md)
+
+## V3.0 reverse-L concept
+
+Use [the V3.0 brief](docs/V3-BRIEF.md) and [reverse-L design notes](docs/REVERSE-L-V3.md) for the owner-accepted concept. Preserve the V2.2 and earlier snapshots. The two livestock wings, shared courtyard and utility network are represented in `src/data/reverse-l-v3.json`. The farm operating state and geometry estimates remain provisional.
