@@ -6,6 +6,8 @@ import {parseCommand} from '../src/commands/parse'
 import {feet,parseFeet} from '../src/utils/measure'
 import {designBaseline,repositoryVersions,sceneFileFor} from '../src/data/versions'
 import {bounds,rebuildSite,resizeSite,siteSpans,siteZones} from '../src/data/site'
+import {wastePlan,validateWasteAssumptions} from '../src/data/waste'
+import {forwardExitScreen,yardExtensionScreen} from '../src/validation/alternatives'
 import {vehiclePlan} from '../src/data/vehicle'
 import {landUse} from '../src/validation/landUse'
 import {areas,capacities,validate} from '../src/validation/checks'
@@ -191,4 +193,43 @@ test('V2.1 has a 225 ft west road frontage, 121 ft of depth and equal north and 
   const obstacle=newObject('tank')
   const blocked={...farm,objects:[...farm.objects,{...obstacle,x:-49,z:entry.z,parentId:undefined}]}
   assert.equal(vehiclePlan(blocked)?.problem?.obstacleId,obstacle.id)
+})
+
+
+test('V2.2 keeps the vertical plot and contains the compact waste station',()=>{
+  const refined=repositoryVersions.find(r=>r.id==='v2.2')!
+  const vertical=repositoryVersions.find(r=>r.id==='v2.1')!
+  assert.equal(refined.parentId,'v2.1')
+  assert.deepEqual(refined.farm.site,vertical.farm.site)
+  assert.equal(refined.approved,false)
+  assert.equal(sceneFileFor(refined.farm),'roadside-refined.json')
+  const map=byId(refined.farm)
+  assert.equal(map.get('COMPOST-001')?.parentId,'WASTE-STATION-001')
+  assert.equal(map.get('URINE-001')?.parentId,'WASTE-STATION-001')
+  assert.equal(wastePlan(refined.farm)?.area,348)
+  assert.equal(wastePlan(refined.farm)?.shortfall,216)
+  assert.ok(wastePlan(refined.farm)?.outputs.every(row=>row.capacity===undefined))
+  assert.ok(forwardExitScreen(refined.farm)!.outsideDiameter>forwardExitScreen(refined.farm)!.courtWidth)
+  assert.equal(vehiclePlan(refined.farm)?.stop,1)
+  assert.ok(yardExtensionScreen(refined.farm,4306)?.conflicts.some(o=>o.id==='WASTE-STATION-001'))
+  assert.deepEqual(validate(refined.farm).filter(f=>f.level==='conflict'),[])
+  const before=byId(vertical.farm)
+  for(const id of ['SHED-001','GOAT-YARD-001','FLOOR-001','OWNER-ROOM-001','FEED-DRY-001']){
+    const a=map.get(id)!, b=before.get(id)!
+    assert.deepEqual([a.width,a.length,a.height,a.x,a.z],[b.width,b.length,b.height,b.x,b.z])
+  }
+})
+
+test('V2.2 waste estimates require supported assumptions and update with editable dimensions',()=>{
+  const base=repositoryVersions.find(r=>r.id==='v2.2')!.farm
+  const wasteAssumptions={goatSolidsKg:1,dungBulkDensity:600,fillPercent:80,intervalDays:30}
+  validateWasteAssumptions(wasteAssumptions)
+  assert.throws(()=>validateWasteAssumptions({fillPercent:110}))
+  const modeled=importFarm(JSON.parse(JSON.stringify({...base,wasteAssumptions})))
+  const dung=wastePlan(modeled)!.outputs[0]
+  const bigger=wastePlan(updateObject(modeled,'GOAT-DUNG-BAY-001',{width:6}))!.outputs[0]
+  assert.equal(dung.daily,100)
+  assert.ok(dung.capacity!>0&&dung.days!<30)
+  assert.ok(bigger.capacity!>dung.capacity!)
+  assert.ok(validate(modeled).some(f=>f.title==='Collection interval exceeds modeled storage'))
 })

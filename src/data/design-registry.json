@@ -1,5 +1,15 @@
 [
   {
+    "id": "v2.2",
+    "name": "V2.2 — Detailed Facilities, Waste Management & Safety Refinement",
+    "parentId": "v2.1",
+    "date": "2026-12-06",
+    "summary": "Adds selectable facility annotations, a searchable directory and consolidated covered waste handling to the vertical roadside layout.",
+    "sceneFile": "roadside-refined.json",
+    "sceneSchema": 2,
+    "approved": false
+  },
+  {
     "id": "v2.1",
     "name": "V2.1 Corrected Vertical Roadside Master Plan",
     "parentId": "v2.0",
@@ -14,7 +24,7 @@
     "name": "V2.0 Roadside master plan",
     "parentId": "v1.0",
     "date": "2026-12-06",
-    "summary": "Introduces roadside access, two equal land parcels, crop plots, a 90 \u00d7 40 ft shed and a commercial pickup route.",
+    "summary": "Introduces roadside access, two equal land parcels, crop plots, a 90 × 40 ft shed and a commercial pickup route.",
     "sceneFile": "roadside.json",
     "sceneSchema": 2,
     "approved": false
@@ -23,7 +33,7 @@
     "id": "v1.0",
     "name": "V1.0 Original farm",
     "date": "2026-12-06",
-    "summary": "Original 120 \u00d7 60 ft interactive farm with an 80 \u00d7 30 ft two-level livestock shed.",
+    "summary": "Original 120 × 60 ft interactive farm with an 80 × 30 ft two-level livestock shed.",
     "sceneFile": "baseline.json",
     "sceneSchema": 1,
     "approved": false

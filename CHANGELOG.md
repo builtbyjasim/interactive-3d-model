@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 — Detailed facilities and safety
+
+- Added the V2.2 snapshot, clickable floating facility labels and a searchable directory with a calculated area schedule.
+- Grouped covered waste bays, wash collection, leachate and tank handling in the east utility area. Added editable waste generation and storage estimates.
+- Refined galvanized surfaces, warehouse pallets, tank fittings, pickup wheels and high-quality livestock details.
+- Screened a forward pickup turn and a larger goat yard against the existing layout and recorded alternatives for review.
+
 ## 2.1.0 — Vertical roadside layout
 
 - Added a separate 225 ft west-frontage × 121 ft depth scene with a portrait Top view and equal upper and lower parcels.

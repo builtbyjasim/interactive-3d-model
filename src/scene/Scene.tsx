@@ -9,13 +9,14 @@ import {vehicleId,routeId,type VehiclePlan} from '../data/vehicle'
 import {feet} from '../utils/measure'
 import type {Farm,Layer,Object3,Quality,Season} from '../types/farm'
 
+import FacilityLabels, {type LabelSettings} from './FacilityLabels'
 import type {Preset} from './settings'
 export type CameraRequest={key:number;mode:Preset|'Fit farm'|'Focus selection'}
-export type Inspection={hidden:Layer[];cutaway:boolean;section:boolean;isolate:boolean;dimensions:boolean;waste:boolean;expansion:boolean;curtain:number}
+export type Inspection={hidden:Layer[];cutaway:boolean;section:boolean;isolate:boolean;dimensions:boolean;waste:boolean;flowAnimation:boolean;expansion:boolean;curtain:number}
 export type Manipulation='Select'|'Move'|'Rotate'|'Resize'
 export type RenderHandle={gl:T.WebGLRenderer;geometry:T.Group}
 type Props={
-  farm:Farm; vehiclePlan?:VehiclePlan; vehicleProgress:number|null;selected:string|null;select:(id:string|null)=>void;update:(id:string,patch:Partial<Object3>)=>void;
+  farm:Farm; labelSettings:LabelSettings; labelNodes:RefObject<Map<string,HTMLButtonElement>>; vehiclePlan?:VehiclePlan; vehicleProgress:number|null;selected:string|null;select:(id:string|null)=>void;update:(id:string,patch:Partial<Object3>)=>void;
   inspection:Inspection;season:Season;quality:Quality;camera:CameraRequest;ortho:boolean;
   zoom:number;zoomKey:number;syncZoom:(n:number)=>void;mode:Manipulation;pan:boolean;handle:RefObject<RenderHandle|null>
 }
@@ -53,8 +54,8 @@ function panelTexture(){
   const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace
   return texture
 }
-function AnimalInstances({o,detail}:{o:Object3;detail:boolean}){
-  const groups=useMemo(()=>Array.from({length:4},(_,i)=>animalGeometry(o.variant,i,detail)),[o.variant,detail])
+function AnimalInstances({o,detail,refined}:{o:Object3;detail:boolean;refined:boolean}){
+  const groups=useMemo(()=>Array.from({length:4},(_,i)=>animalGeometry(o.variant,i,detail,refined)),[o.variant,detail,refined])
   useEffect(()=>()=>groups.flat().forEach(p=>p.geometry.dispose()),[groups])
   const count=Math.min(50,Math.max(0,Math.floor(o.count??3)))
   const matrices=useMemo(()=>Array.from({length:count},(_,i)=>{
@@ -108,7 +109,7 @@ function VehicleRoute({plan,selected,onSelect}:{plan:VehiclePlan;selected:boolea
   </group>
 }
 
-function Item({o,transform,quality,season,inspection,selected,select}:{o:Object3;transform:ReturnType<typeof world>;quality:Quality;season:Season;inspection:Inspection;selected:boolean;select:Props['select']}){
+function Item({o,transform,quality,season,inspection,selected,select,refined}:{o:Object3;transform:ReturnType<typeof world>;quality:Quality;season:Season;inspection:Inspection;selected:boolean;select:Props['select'];refined:boolean}){
   const {curtain,section,hidden,dimensions}=inspection
   const equipment=!hidden.includes('Equipment')
   const detail=quality!=='Low'
@@ -130,14 +131,14 @@ function Item({o,transform,quality,season,inspection,selected,select}:{o:Object3
     {o.polygon&&<PolygonSurface o={o} selected={selected}/>}
     {parts.map(({key,geometry,style,color})=><mesh key={key} geometry={geometry} castShadow={o.kind!=='site'&&o.kind!=='path'&&o.kind!=='road'} receiveShadow>
       <meshStandardMaterial color={color} metalness={style==='steel'?metallic:0} roughness={style==='steel'?(metallic>.24?.43:.76):style==='glass'?.3:.89}
-        map={style==='earth'?noiseTexture():null} clippingPlanes={section?clipPlanes:null}
+        map={style==='earth'?noiseTexture():null} roughnessMap={style==='steel'&&o.facility&&detail?noiseTexture():null} clippingPlanes={section?clipPlanes:null}
         opacity={style==='shade'?.32:style==='glass'?.85:1} transparent={style==='shade'||style==='glass'}
         emissive={style==='lit'?color:'#000000'} emissiveIntensity={style==='lit'?.24:0}/>
     </mesh>)}
-    {o.kind==='animals'&&<AnimalInstances o={o} detail={detail}/>}
+    {o.kind==='animals'&&<AnimalInstances o={o} detail={detail} refined={refined&&quality==='High'}/>}
     {sign&&<mesh position={[0,o.height*.68,o.length*.23]}><planeGeometry args={[o.width*.96,o.height*.51]}/><meshBasicMaterial map={sign}/></mesh>}
     {selected&&!o.polygon&&<group position-y={outlineOffset}><Selection w={w} l={l} h={h}/></group>}
-    {dimensions&&((o.footprint&&o.kind!=='pen')||selected)&&<Html center position={[0,h+.35,0]} zIndexRange={[3,0]}><div className="dimension-tag">{feet(w)} × {feet(l)}</div></Html>}
+    {dimensions&&!o.facility&&((o.footprint&&o.kind!=='pen')||selected)&&<Html center position={[0,h+.35,0]} zIndexRange={[3,0]}><div className="dimension-tag">{feet(w)} × {feet(l)}</div></Html>}
   </group>
 }
 function Selection({w,h,l}:{w:number;h:number;l:number}){
@@ -155,7 +156,7 @@ const flows=[
   {id:'Field drainage',color:'#68c8a4',objects:['AG-DRAIN-001','DRAIN-W']},
   {id:'Sanitary',color:'#bd899e',objects:['BATH-001','SANITARY-SUMP-001']},
 ]
-function Flow({points,color,offset}:{points:T.Vector3[];color:string;offset:number}){
+function Flow({points,color,offset,animate}:{points:T.Vector3[];color:string;offset:number;animate:boolean}){
   const arrow=useRef<T.Mesh>(null)
   const line=useMemo(()=>new T.BufferGeometry().setFromPoints(points),[points])
   const path=useMemo(()=>new T.CurvePath<T.Vector3>(),[])
@@ -167,7 +168,7 @@ function Flow({points,color,offset}:{points:T.Vector3[];color:string;offset:numb
   useEffect(()=>()=>line.dispose(),[line])
   useFrame(({clock})=>{
     if(!arrow.current||!path.curves.length)return
-    const t=(clock.elapsedTime*.16+offset)%1
+    const t=animate?(clock.elapsedTime*.16+offset)%1:.55
     arrow.current.position.copy(path.getPoint(t))
     const dir=path.getTangent(t).normalize()
     arrow.current.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir)
@@ -177,22 +178,33 @@ function Flow({points,color,offset}:{points:T.Vector3[];color:string;offset:numb
 function segments(line:T.BufferGeometry,points:T.Vector3[]){
   line.setIndex(points.slice(1).flatMap((_,i)=>[i,i+1]));return line
 }
-function Waste({map,vertical}:{map:Map<string,Object3>;vertical:boolean}){
+function Waste({map,vertical,refined,animate}:{map:Map<string,Object3>;vertical:boolean;refined:boolean;animate:boolean}){
   const flowPoint=(id:string,along=0)=>{
     const object=map.get(id)
     if(!object)return []
     const t=world(object,map), rotation=angle(t.rotation)
-    return [new T.Vector3(t.x+along*Math.cos(rotation),t.elevation+object.height*.55,t.z-along*Math.sin(rotation))]
+    return [new T.Vector3(t.x+along*Math.cos(rotation),t.elevation+object.height*(object.variant==='buried-tank'?1.08:.55),t.z-along*Math.sin(rotation))]
   }
   const channel=(id:string,direction:1|-1)=>flowPoint(id,(map.get(id)?.width??0)/2*direction)
-  return <>{flows.map((flow,index)=>{
+  const reviewedFlows=refined?[
+    ...flows.map(flow=>{
+      if(flow.id==='Solids')return {...flow,objects:['FLOOR-001','TRAY-003','SOLIDS-TRANSFER-001','WASTE-SERVICE-001','GOAT-DUNG-BAY-001']}
+      if(flow.id==='Urine')return {...flow,objects:['TRAY-002','WASTE-LINE-001','URINE-INLET-001','URINE-001']}
+      if(flow.id==='Litter')return {...flow,objects:['CHICKEN-ZONE-004','LITTER-TRANSFER-001','WASTE-SERVICE-001','CHICKEN-LITTER-BAY-001']}
+      if(flow.id==='Wash water')return {...flow,objects:['WASH-001','WASH-PIPE-001','WASH-SUMP-001']}
+      return flow
+    }),
+    {id:'Compost and curing',color:'#7cad61',objects:['GOAT-DUNG-BAY-001','COMPOST-001','CURING-BAY-001']},
+    {id:'Leachate',color:'#d17cc0',objects:['COMPOST-001','LEACHATE-CHANNEL-001','LEACHATE-001']},
+  ]:flows
+  return <>{reviewedFlows.map((flow,index)=>{
     let points=flow.objects.flatMap(id=>flowPoint(id))
     if(vertical&&flow.id==='Rainwater')points=[...flowPoint('DOWNPIPE-1-2'),...channel('DRAIN-N',-1),...channel('DRAIN-N',1),
       ...channel('DRAIN-E',-1),...channel('DRAIN-E',1),...flowPoint('STORM-SUMP-001')]
     if(vertical&&flow.id==='Road runoff')points=[...flowPoint('ROAD-001'),...flowPoint('DRAIN-ENTRY'),...channel('DRAIN-N',-1),...channel('DRAIN-N',1),
       ...channel('DRAIN-E',-1),...channel('DRAIN-E',1),...flowPoint('STORM-SUMP-001')]
     if(vertical&&flow.id==='Field drainage')points=[...channel('AG-DRAIN-001',-1),...channel('AG-DRAIN-001',1),...channel('DRAIN-W',1)]
-    return points.length>1?<Flow key={flow.id} points={points} color={flow.color} offset={index*.14}/>:null
+    return points.length>1?<Flow key={flow.id} points={points} color={flow.color} offset={index*.14} animate={animate}/>:null
   })}</>
 }
 function Expansion({roadside}:{roadside:boolean}){
@@ -282,6 +294,12 @@ function CameraRig({props,map}:{props:Props;map:Map<string,Object3>}){
       case 'Goat floor interior':
       case 'Chicken floor interior':
       case 'Waste inspection':{
+        if(mode==='Waste inspection'&&newest.current.farm.designId==='v2.2'){
+          const station=pose('WASTE-STATION-001',[45,0,25]).pos
+          target=station.clone().add(new T.Vector3(-7,2,5))
+          position=target.clone().add(new T.Vector3(33,45,55))
+          break
+        }
         const room=mode==='Feed warehouse interior'||mode==='Owner room interior'
         const id=mode==='Feed warehouse interior'?'FEED-DRY-001':mode==='Owner room interior'?'OWNER-ROOM-001':'SHED-001'
         const o=pose(id,[0,0,0])
@@ -392,6 +410,7 @@ function World(props:Props){
     if(content.current)props.handle.current={gl,geometry:content.current}
     return ()=>{props.handle.current=null}
   },[gl,props.handle])
+  const refined=props.farm.designId==='v2.2'
   const activePose=props.vehicleProgress===null?undefined:props.vehiclePlan?.pose(props.vehicleProgress)
   const ground=props.farm.site?.groundElevation??0
   const extent=props.farm.site?156:97
@@ -407,12 +426,14 @@ function World(props:Props){
     <mesh rotation-x={-Math.PI/2} position-y={ground-1.15} receiveShadow><planeGeometry args={[1800,1800]}/><meshStandardMaterial color="#b5bfad" roughness={1}/></mesh>
     <Grid position={[0,ground-1.111,0]} args={[300,300]} infiniteGrid cellSize={4} cellThickness={.6} cellColor="#9da992" sectionSize={20} sectionThickness={1} sectionColor="#929f89" fadeDistance={270} fadeStrength={1.35}/>
     <group ref={content}>
-      {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={inspection}/>)}
+      {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={inspection} refined={refined}/>)}
     </group>
     {props.vehiclePlan&&(props.vehicleProgress!==null||props.selected===routeId)&&<VehicleRoute plan={props.vehiclePlan} selected={props.selected===routeId} onSelect={()=>props.select(routeId)}/>}
-    {inspection.waste&&<Waste map={map} vertical={props.farm.designId==='v2.1'}/>}
+    {inspection.waste&&<Waste map={map} vertical={props.farm.designId==='v2.1'||props.farm.designId==='v2.2'} refined={refined} animate={inspection.flowAnimation}/>}
     {inspection.expansion&&<Expansion roadside={!!props.farm.site}/>}
     {selected&&!selected.locked&&props.mode!=='Select'&&visible.includes(selected)&&<Gizmo key={selected.id} o={selected} map={map} mode={props.mode} update={props.update}/>}
+    {props.farm.objects.some(o=>o.facility)&&<FacilityLabels map={map} objects={visible}
+      settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
     <CameraRig props={props} map={map}/>
   </>
 }

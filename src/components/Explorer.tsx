@@ -1,13 +1,14 @@
 import {useMemo,useState} from 'react'
 import {Box,ChevronDown,ChevronRight,DoorOpen,Droplets,Fence,Layers3,Map as MapIcon,Plus,Search,Warehouse} from 'lucide-react'
 import {library,type LibraryKind} from '../editor/operations'
+import {FacilityDirectory} from './Facilities'
 import {zones,type Farm,type Object3} from '../types/farm'
 export function ObjectIcon({kind,size=15}:{kind:string;size?:number}){
-  const Icon=kind==='shed'||kind==='store'?Warehouse:kind==='mesh'||kind==='pen'||kind==='chicken'?Fence:kind==='room'||kind==='door'?DoorOpen:kind==='tank'||kind==='drain'||kind==='pipe'?Droplets:kind==='site'||kind==='road'?MapIcon:Box
+  const Icon=kind==='shed'||kind==='store'||kind==='station'?Warehouse:kind==='mesh'||kind==='pen'||kind==='chicken'?Fence:kind==='room'||kind==='door'?DoorOpen:kind==='tank'||kind==='drain'||kind==='pipe'?Droplets:kind==='site'||kind==='road'?MapIcon:Box
   return <Icon size={size} strokeWidth={1.65}/>
 }
-export default function Explorer({farm,selected,select,add}:{farm:Farm;selected:string|null;select:(id:string)=>void;add:(type:LibraryKind)=>void}){
-  const [tab,setTab]=useState<'objects'|'library'>('objects')
+export default function Explorer({farm,selected,select,focus,saveSchedule,add}:{farm:Farm;selected:string|null;select:(id:string)=>void;focus:(id:string)=>void;saveSchedule:()=>void;add:(type:LibraryKind)=>void}){
+  const [tab,setTab]=useState<'objects'|'library'|'directory'>('objects')
   const [query,setQuery]=useState('')
   const [open,setOpen]=useState(new Set(['Livestock housing']))
   const [branches,setBranches]=useState(new Set(['SHED-001']))
@@ -41,18 +42,22 @@ export default function Explorer({farm,selected,select,add}:{farm:Farm;selected:
       </div>}
     </div>
   }
+  const hasDirectory=farm.objects.some(object=>object.facility)
+  const active=tab==='directory'&&!hasDirectory?'objects':tab
   return <div className="explorer-content">
     <div className="panel-heading"><div className="panel-icon"><Layers3 size={18}/></div><div><h2>Project explorer</h2><p>Site components</p></div></div>
-    <div className="explorer-tabs"><button className={tab==='objects'?'active':''} onClick={()=>{setTab('objects');setQuery('')}}>Hierarchy</button><button className={tab==='library'?'active':''} onClick={()=>{setTab('library');setQuery('')}}>Library</button></div>
-    <label className="search-field"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={tab==='objects'?'Find a component…':'Find a template…'} aria-label="Find a component"/></label>
+    <div className="explorer-tabs"><button className={active==='objects'?'active':''} onClick={()=>{setTab('objects');setQuery('')}}>Hierarchy</button>{hasDirectory&&<button className={active==='directory'?'active':''} aria-label="Facility directory" onClick={()=>setTab('directory')}>Facilities</button>}<button className={active==='library'?'active':''} onClick={()=>{setTab('library');setQuery('')}}>Library</button></div>
+    {active==='directory'?<FacilityDirectory farm={farm} selected={selected} focus={focus} saveSchedule={saveSchedule}/>:<>
+    <label className="search-field"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={active==='objects'?'Find a component…':'Find a template…'} aria-label="Find a component"/></label>
     <div className="tree-scroll">
-      {tab==='objects'&&(q?<>{search.map(o=>simple(o))}{search.length===0&&<p className="muted padded">No matching components.</p>}</>:zones.map(zone=>{
+      {active==='objects'&&(q?<>{search.map(o=>simple(o))}{search.length===0&&<p className="muted padded">No matching components.</p>}</>:zones.map(zone=>{
         const roots=farm.objects.filter(o=>o.zone===zone&&!o.parentId)
         if(!roots.length)return null
         return <section className="tree-group" key={zone}><button className="tree-zone" aria-expanded={open.has(zone)} onClick={()=>toggle(open,setOpen,zone)}>{open.has(zone)?<ChevronDown size={13}/>:<ChevronRight size={13}/>}<span>{zone}</span><small>{roots.length}</small></button>{open.has(zone)&&roots.map(o=>simple(o))}</section>
       }))}
-      {tab==='library'&&Object.entries(library).filter(([,o])=>o.name.toLowerCase().includes(q)).map(([key,o])=><button className="library-row" key={key} onClick={()=>add(key as LibraryKind)}><span className="panel-icon"><ObjectIcon kind={key}/></span><span>{o.name}<small>{o.width} × {o.length} ft</small></span><Plus size={15}/></button>)}
+      {active==='library'&&Object.entries(library).filter(([,o])=>o.name.toLowerCase().includes(q)).map(([key,o])=><button className="library-row" key={key} onClick={()=>add(key as LibraryKind)}><span className="panel-icon"><ObjectIcon kind={key}/></span><span>{o.name}<small>{o.width} × {o.length} ft</small></span><Plus size={15}/></button>)}
     </div>
+    </>}
     <div className="explorer-foot"><span className="status-dot"/>{farm.objects.length} components</div>
   </div>
 }

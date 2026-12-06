@@ -4,6 +4,8 @@ export type Finding={level:'conflict'|'review';title:string;detail:string;ids?:s
 import {axes,footprintCorners,intersects,objectFootprint,radius} from './footprints'
 import {insidePolygon,siteZones} from '../data/site'
 import {roadRouteReview,vehiclePlan} from '../data/vehicle'
+import {forwardExitScreen,yardExtensionScreen} from './alternatives'
+import {stationId,wastePlan} from '../data/waste'
 export {intersects} from './footprints'
 export function validate(farm:Farm):Finding[]{
   const m=byId(farm)
@@ -70,12 +72,26 @@ export function validate(farm:Farm):Finding[]{
   }
   const requiredMesh=['MESH-UP-1-WEST','MESH-UP-1-EAST','MESH-UP-3-WEST','MESH-UP-3-EAST','MESH-END-1-UP','MESH-END-3-UP','GATE-GOAT-001']
   if(requiredMesh.some(id=>!m.has(id)))issue('Upper safety enclosure incomplete','A protective mesh panel or access gate is missing.',requiredMesh.filter(id=>!m.has(id)))
-  const waste=['DECK-001','TRAY-001','TRAY-002','TRAY-003','TRAY-004','TRAY-005','WASTE-LINE-001','URINE-001','COMPOST-001','WASH-SUMP-001']
-  if(waste.some(id=>!m.has(id)))issue('Waste separation incomplete','Dedicated trays, sealed deck, collection and covered treatment are required.',waste.filter(id=>!m.has(id)))
+  const essentialWaste=['DECK-001','TRAY-001','TRAY-002','TRAY-003','TRAY-004','TRAY-005','WASTE-LINE-001','URINE-001','COMPOST-001','WASH-SUMP-001']
+  if(essentialWaste.some(id=>!m.has(id)))issue('Waste separation incomplete','Dedicated trays, sealed deck, collection and covered treatment are required.',essentialWaste.filter(id=>!m.has(id)))
   const deck=m.get('DECK-001')
   if(deck&&floor&&(deck.width+.01<floor.width||deck.length+.01<floor.length||Math.abs(deck.x-floor.x)>.05||Math.abs(deck.z-floor.z)>.05||world(deck,m).elevation+deck.height>world(floor,m).elevation))issue('Separation deck misaligned','The entire occupied upper floor requires containment above a sealed chicken ceiling.',['DECK-001','FLOOR-001'])
   if(!m.has('STORM-SUMP-001')||!m.has('DRAIN-ENTRY'))issue('Stormwater interception incomplete','Provide an entry interceptor and verify a separate outlet or pumped sump.',['STORM-SUMP-001','DRAIN-ENTRY'])
   for(const o of items)if([o.width,o.length,o.height].some(v=>!Number.isFinite(v)||v<.05))issue('Invalid dimensions',o.name,[o.id])
+  if(farm.designId==='v2.2'){
+    const station=m.get(stationId)
+    const required=[stationId,'WASTE-ROOF-001','GOAT-DUNG-BAY-001','CHICKEN-LITTER-BAY-001','CURING-BAY-001','LEACHATE-001','WASTE-AISLE-001']
+    for(const id of required)if(!m.has(id))issue('Waste containment component missing',id,[stationId,id])
+    if(station){
+      const outline=footprintCorners(foot(station))
+      const parts=items.filter(o=>o.parentId===stationId&&['compost','tank','equipment'].includes(o.kind))
+      for(const o of parts)if(footprintCorners(foot(o)).some(point=>!insidePolygon(point,outline)))issue('Waste equipment outside containment',o.name,[stationId,o.id])
+      const above=parts.filter(o=>o.elevation>=0)
+      for(const [index,o] of above.entries())for(const other of above.slice(index+1)){
+        if(intersects(foot(o),foot(other)))issue('Waste compartment overlap',`${o.name} intersects ${other.name}.`,[o.id,other.id])
+      }
+    }
+  }
   const c=capacities(farm)
   const welfare:Finding[]=[]
   const shortage=(title:string,detail:string,ids:string[])=>welfare.push({level:'review',title,detail,ids})
@@ -85,6 +101,19 @@ export function validate(farm:Farm):Finding[]{
     `The modeled yard is ${Math.round(c.yardArea)} ft². The CIRG adult-male open-paddock comparison is about ${Math.round(c.targetPaddock)} ft² at the proposed headcount. Review supplemental land or a managed outdoor program.`,['GOAT-YARD-001'])
   if(c.fodder<c.targetFeed)shortage('Dry fodder storage needs a top-up',
     `The current assumptions leave approximately ${Math.round(c.targetFeed-c.fodder)} kg of the 30-day dry fodder demand uncovered. For owner review: confirm actual bale density and stacking clearance or schedule supplemental dry deliveries.`,['FEED-DRY-001'])
+  const waste=wastePlan(farm)
+  const exit=farm.designId==='v2.2'?forwardExitScreen(farm):undefined
+  const extension=farm.designId==='v2.2'?yardExtensionScreen(farm,c.targetPaddock):undefined
+  if(waste&&waste.shortfall>0)shortage('Covered waste reservation is constrained',
+    `Modeled station ${waste.area.toFixed(0)} ft². The brief reserves 564 ft². Confirm collection intervals or allocate additional space before construction.`,[stationId])
+  for(const stream of waste?.outputs??[]){
+    if(stream.days!==undefined&&waste?.interval!==undefined&&stream.days<waste.interval)shortage('Collection interval exceeds modeled storage',
+      `${stream.name} fills in approximately ${stream.days.toFixed(1)} days at the entered assumptions.`,[stream.id])
+  }
+  if(exit?.shortfall)shortage('Forward pickup turn needs more space',
+    `The modeled body and clearance envelope needs about ${exit.outsideDiameter.toFixed(1)} ft across for a circular turn. The short side of the court is ${exit.courtWidth.toFixed(1)} ft. Review an internal multi-point bay with a verified sweep, a smaller verified vehicle, or a turnaround on additional land.`,['VEHICLE-COURT-001','PICKUP-001'])
+  if(extension&&extension.shortfall>0&&(extension.outside||extension.conflicts.length))shortage('North yard extension conflicts with existing use',
+    `About ${extension.extension.toFixed(1)} ft of extra yard length is needed at the current width. The screened extension crosses ${[...extension.conflicts.map(o=>o.name),...(extension.outside?['the commercial parcel boundary']:[])].join(', ')}. Consider additional land or a professionally reviewed lower first cohort.`,['GOAT-YARD-001',...extension.conflicts.map(o=>o.id)])
   return [...conflicts,...welfare,
     ...(master?[{level:'review' as const,title:'Vehicle manoeuvre and road interface',detail:roadRouteReview,ids:['VEHICLE-ROUTE-001']}]:[]),
     {level:'review',title:'Livestock welfare and site capacity',detail:'Verify stocking density, individual pen usable area, exercise area, quarantine separation, evacuation, and chicken capacity before approving occupancy.',ids:['SHED-001','GOAT-YARD-001']},
