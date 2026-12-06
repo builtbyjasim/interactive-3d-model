@@ -29,7 +29,7 @@ export default function FacilityLabels({map,objects,selected,settings,vehiclePos
     }).sort((a,b)=>b.priority-a.priority)
   },[map,objects,selected,settings.mode])
 
-  useFrame(({camera,size,clock})=>{
+  useFrame(({camera,size,clock,gl})=>{
     if(clock.elapsedTime-last.current<.038)return
     last.current=clock.elapsedTime
     const mobile=size.width<600
@@ -40,6 +40,15 @@ export default function FacilityLabels({map,objects,selected,settings,vehiclePos
       {left:size.width-53,right:size.width,top:60,bottom:size.height-36},
       {left:0,right:size.width,top:size.height-43,bottom:size.height},
     ]
+    const viewport=gl.domElement.closest('.viewport')
+    if(viewport){
+      const origin=viewport.getBoundingClientRect()
+      for(const element of viewport.querySelectorAll('[data-label-obstacle]')){
+        const box=element.getBoundingClientRect()
+        reservations.push({left:box.left-origin.left,right:box.right-origin.left,
+          top:box.top-origin.top,bottom:box.bottom-origin.top})
+      }
+    }
     const placed=new Map<string,{left:number;top:number;scale:number}>()
     for(const entry of entries){
       if(placed.size>=maximum)break

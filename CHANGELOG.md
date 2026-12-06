@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1 — Camera navigation and presentation
+
+- Added clickable exterior and interior viewpoints, hold-to-move camera controls and temporary interior visibility.
+- Added an eye-level walkthrough with keyboard and touchscreen controls, surface following and collision checks.
+- Added a full-viewport presentation mode and a controllable 15-stop V3.0 farm tour.
+
 ## 3.0.0 — Reverse-L commercial farm
 
 - Added the preserved-site reverse-L concept with independently editable elevated livestock wings.

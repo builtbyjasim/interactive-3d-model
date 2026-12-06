@@ -23,6 +23,10 @@ Open Vite’s printed Local URL. For a static build run `npm run build`, then `n
 
 ## Review the design
 
+- Open **Camera navigation** inside the viewport. **Exterior** and **Interiors** offer direct views. **Move camera** provides click and hold rotation, tilt, pan and zoom.
+- Open **Walkthrough**, choose a starting point, then use the on-screen controls or WASD and arrow keys. Modeled surfaces support the camera at eye level. Barriers and unsupported drops limit movement. Use a starting point when a closed gate or an incomplete threshold separates two spaces.
+- **Presentation** expands the 3D viewport and keeps navigation, season and label controls. **Start Farm Tour** runs through 15 stops with playback, step and speed controls. Escape exits walkthrough or presentation.
+
 - Drag to orbit, right-drag to pan and scroll or pinch to zoom. The viewport also has pan mode, a zoom slider, fit, focus, and full-screen controls.
 - Select components in the viewport or hierarchy. Alt-click selects the clicked object’s parent. On touch, select the assembly in the hierarchy. Use the inspector to enter decimal feet or architectural units such as `12 ft 6 in`. Direct move, rotate and resize gizmos are available.
 - Use Views for eleven camera positions. Layers includes section, cutaway, visibility, dimensions, isolation, waste flows and off-site expansion. Season controls adjust the installed curtain and shade-net presentation. Waste flow arrows represent conceptual routing.
@@ -65,4 +69,4 @@ NIYYAH_TEST_URL=http://127.0.0.1:5173 npm run test:browser
 
 Start the local server before running browser tests. On macOS the test script uses installed Google Chrome when found. Set `CHROME_BIN` to another Chrome executable or install Playwright Chromium. Test captures are written to the ignored `test-results/` directory.
 
-The current renderer uses original procedural animal placeholders and construction details. Camera controls provide orbit and interior presets without a physics-based walkthrough. Cross-sections are visual clipping views. GLB exports baked model geometry and layer visibility, while section clipping and overlays are specific to the editor.
+The current renderer uses original procedural animal placeholders and construction details. Walkthrough uses the modeled collision geometry and walkable surfaces. Cross-sections are visual clipping views. GLB exports baked model geometry and layer visibility, while section clipping and overlays are specific to the editor.

@@ -47,7 +47,7 @@ async function changed(previous,label,p=page){
   }
   throw Error(label+' did not visibly change the 3D render')
 }
-async function choosePreset(name){await button('Views').click();await page.locator('.popover-views').getByRole('button',{name,exact:true}).click()}
+async function choosePreset(name){await button('Views').click();await page.locator('.popover-views').getByRole('button',{name,exact:true}).click();await wait(950)}
 async function typed(text,expectSuccess=true){
   await page.getByRole('textbox',{name:'Edit command'}).fill(text)
   await button('Run command').click()
@@ -77,6 +77,115 @@ async function exported(name){
 }
 const closeDialog=()=>page.getByTitle('Close dialog',{exact:true}).click()
 const draft=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('niyyah-farms-studio-v1')).state)
+async function viewerChecks(start){
+  const panel=page.getByRole('region',{name:'Camera navigation'})
+  const nav=name=>panel.getByRole('button',{name,exact:true})
+  const tour=page.getByRole('region',{name:'Farm tour controls'})
+  const tourButton=name=>tour.getByRole('button',{name,exact:true})
+  await nav('Camera navigation').click()
+  assert.equal(await nav('Camera navigation').getAttribute('aria-expanded'),'true')
+  let image=start
+  for(const name of ['Front view','Rear view','Left view','Right view','Top view','3D aerial view','Fit entire farm','Reset camera']){
+    await nav(name).click()
+    if(name!=='Reset camera')assert.equal(await nav(name).getAttribute('aria-pressed'),'true',name)
+    if(name!=='Fit entire farm')image=await changed(image,name)
+  }
+  await nav('Interiors').click()
+  const interiors=['Goat Shed A interior','Goat Shed B interior','Chicken Shed A interior','Chicken Shed B interior',
+    'Feed House 1 interior','Feed House 2 interior','Office and caretaker room interior','Quarantine and isolation',
+    'Covered waste station','Summer shade shelter','Water tank and borewell']
+  for(const name of interiors){
+    await nav(name).click()
+    assert.equal(await nav(name).getAttribute('aria-pressed'),'true',name)
+    image=await changed(image,name)
+  }
+  await nav('Exterior').click()
+  await nav('3D aerial view').click()
+  await nav('Move camera').click()
+  await wait(950)
+  image=await signature()
+  for(const name of ['Rotate clockwise','Rotate anticlockwise','Tilt camera down','Tilt camera up','Pan left',
+    'Pan right','Pan forward','Pan backward','Zoom in','Zoom out']){
+    await nav(name).click()
+    image=await changed(image,name)
+  }
+  const rotate=nav('Rotate clockwise')
+  await rotate.scrollIntoViewIfNeeded()
+  const hit=await rotate.boundingBox()
+  await page.mouse.move(hit.x+hit.width/2,hit.y+hit.height/2)
+  await page.mouse.down()
+  try{
+    const first=await changed(image,'Press rotation')
+    image=await changed(first,'Held rotation')
+  }finally{await page.mouse.up()}
+  const still=await signature()
+  assert.equal((await signature()).hash,still.hash,'Pointer release stops rotation')
+  await nav('Walkthrough').click()
+  await page.getByLabel('Walkthrough starting point',{exact:true}).selectOption({label:'Goat Shed A'})
+  await nav('Enter walkthrough').click()
+  await page.locator('.view-label').getByText('Walkthrough',{exact:true}).waitFor()
+  image=await changed(image,'Walkthrough enter')
+  for(const name of ['Move forward','Move backward','Move left','Move right','Turn left','Turn right','Look up','Look down']){
+    await nav(name).click()
+    image=await changed(image,name)
+  }
+  await page.keyboard.press('w')
+  image=await changed(image,'Walkthrough WASD')
+  await page.keyboard.press('ArrowLeft')
+  image=await changed(image,'Walkthrough arrow keys')
+  await page.screenshot({path:`${artifacts}/v301-walkthrough.png`})
+  await nav('Exit walkthrough').click()
+  await page.locator('.view-label').getByText('Walkthrough',{exact:true}).waitFor({state:'detached'})
+  await button('Presentation mode').click()
+  await page.getByRole('complementary',{name:'Inspector'}).waitFor({state:'hidden'})
+  await page.getByRole('complementary',{name:'Project explorer'}).waitFor({state:'hidden'})
+  await page.getByRole('heading',{name:'Command editor'}).waitFor({state:'hidden'})
+  const viewport=await page.locator('.viewport').boundingBox()
+  assert.equal(viewport.width,1440)
+  assert.equal(viewport.height,900)
+  const labelToggle=page.locator('.viewer-presentation-tools').getByRole('button',{name:'Labels',exact:true})
+  await labelToggle.click()
+  await page.locator('.facility-label-layer').waitFor({state:'detached'})
+  await labelToggle.click()
+  await page.locator('.facility-label-layer').waitFor({state:'attached'})
+  await button('Winter').click()
+  assert.equal(await button('Winter').getAttribute('aria-pressed'),'true')
+  await button('Summer').click()
+  await nav('Start Farm Tour').click()
+  await tourButton('Pause tour').click()
+  assert.equal(await tour.locator('strong').textContent(),'Complete aerial overview')
+  const stops=['Main entrance','Fodder cultivation','Goat Shed A exterior','Goat Shed A interior','Goat Shed B interior',
+    'Ground-floor chicken housing','Central exercise yard','Feed houses','Summer shade shelter','Office and caretaker room',
+    'Water tank and borewell','Quarantine and isolation','Covered waste management station','Final aerial overview']
+  for(const stop of stops){
+    await tourButton('Next stop').click()
+    assert.equal(await tour.locator('strong').textContent(),stop)
+  }
+  assert.ok(await tourButton('Next stop').isDisabled())
+  await tourButton('Previous stop').click()
+  assert.equal(await tour.locator('strong').textContent(),stops.at(-2))
+  await tour.getByLabel('Farm tour speed').selectOption('2')
+  await tourButton('Restart tour').click()
+  await tour.getByText('Main entrance',{exact:true}).waitFor()
+  await tourButton('Pause tour').click()
+  const paused=await tour.locator('strong').textContent()
+  await wait(2900)
+  assert.equal(await tour.locator('strong').textContent(),paused)
+  await tourButton('Play tour').click()
+  await tour.getByText('Fodder cultivation',{exact:true}).waitFor()
+  await page.screenshot({path:`${artifacts}/v301-presentation.png`})
+  await tourButton('Stop tour').click()
+  await tour.waitFor({state:'detached'})
+  await button('Exit presentation').click()
+  await page.getByRole('heading',{name:'Command editor'}).waitFor()
+  await page.getByRole('complementary',{name:'Inspector'}).waitFor()
+  await nav('Exterior').click()
+  await nav('Reset camera').click()
+  await nav('Camera navigation').click()
+  await wait(1000)
+  console.log('V3.0.1 desktop: 19 destinations, click and hold navigation, walkthrough controls, presentation and all 15 tour stops passed.')
+  return ready()
+}
 try{
   await page.goto(base)
   await page.locator('.canvas-container canvas').waitFor()
@@ -84,6 +193,7 @@ try{
   let image=await ready()
   const design=page.getByRole('combobox',{name:'Design version'})
   assert.equal(await design.inputValue(),'v3.0')
+  image=await viewerChecks(image)
   await page.locator('[data-facility-label="SHED-001"]:visible').waitFor()
   await page.screenshot({path:`${artifacts}/v3-top.png`})
   await button('Facility directory').click()
@@ -395,6 +505,20 @@ try{
       await ready(narrow)
       await cdp.detach()
     }
+    const touchPanel=narrow.getByRole('region',{name:'Camera navigation'})
+    const nav=name=>touchPanel.getByRole('button',{name,exact:true})
+    await nav('Camera navigation').tap()
+    await nav('Interiors').tap()
+    await nav('Goat Shed B interior').tap()
+    assert.equal(await nav('Goat Shed B interior').getAttribute('aria-pressed'),'true')
+    await nav('Walkthrough').tap()
+    await narrow.getByLabel('Walkthrough starting point',{exact:true}).selectOption({label:'Chicken Shed A'})
+    await nav('Enter walkthrough').tap()
+    const before=await signature(narrow)
+    await nav('Turn right').tap()
+    await changed(before,'Touch walkthrough rotation',narrow)
+    await nav('Exit walkthrough').tap()
+    await nav('Camera navigation').tap()
     await narrow.screenshot({path:`${artifacts}/responsive-${size.width}.png`})
     await button('Components',narrow).tap()
     await narrow.getByRole('textbox',{name:'Find a component'}).fill('Goat pen 03')

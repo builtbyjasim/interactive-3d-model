@@ -1,3 +1,5 @@
+import CameraNavigation,{clearCameraInput,useWalkKeys} from './components/CameraNavigation'
+import FarmTour,{useFarmTour} from './components/FarmTour'
 import {FarmPlanning,yardModes,type YardMode} from './components/FarmPlanning'
 import {farmPlanning} from './data/planning'
 import type {Object3D} from 'three'
@@ -10,7 +12,7 @@ import {
 import Explorer from './components/Explorer'
 import Inspector from './components/Inspector'
 import {Dialog,Exports,Revisions,Validation} from './components/Dialogs'
-import {presets,type Preset} from './scene/settings'
+import {presets,type CameraInput,type CameraMode,type Preset,type WalkStart} from './scene/settings'
 import type {CameraRequest,Inspection,Manipulation,RenderHandle} from './scene/Scene'
 import {byId,descendants,importFarm,world} from './data/model'
 import {repositoryVersions,designBaseline,refinedVersionId,reverseVersionId,verticalVersionId} from './data/versions'
@@ -76,7 +78,7 @@ export default function App(){
   const [quality,setQuality]=useState<Quality>(()=>window.matchMedia('(pointer: coarse)').matches?'Low':'Medium')
   const [inspection,setInspection]=useState(defaultInspection)
   const defaultView=(farm:typeof ws.farm):Preset=>farm.designId===verticalVersionId||farm.designId===refinedVersionId||farm.designId===reverseVersionId?'Top view':'Aerial overview'
-  const [preset,setPreset]=useState<Preset>(()=>defaultView(ws.farm))
+  const [preset,setPreset]=useState<CameraMode>(()=>defaultView(ws.farm))
   const [camera,setCamera]=useState<CameraRequest>(()=>({key:0,mode:defaultView(ws.farm)}))
   const [ortho,setOrtho]=useState(false)
   const [mode,setMode]=useState<Manipulation>('Select')
@@ -89,6 +91,16 @@ export default function App(){
   const [feedback,setFeedback]=useState<{message:string;bad?:boolean}|null>(null)
   const [toast,setToast]=useState<{message:string;bad?:boolean}|null>(null)
   const [fullscreen,setFullscreen]=useState(false)
+  const [presenting,setPresenting]=useState(false)
+  const [navigationOpen,setNavigationOpen]=useState(false)
+  const [walkStart,setWalkStart]=useState<(WalkStart&{key:number})|null>(null)
+  const cameraInput=useRef<CameraInput>({pulses:[],held:new Map()})
+  const [presentationLabels,setPresentationLabels]=useState(true)
+  const liveLabels=presenting
+    ?{...labelSettings,mode:presentationLabels?(labelSettings.mode==='off'?'auto' as const:labelSettings.mode):'off' as const}
+    :labelSettings
+  const available=useMemo(()=>new Set(ws.farm.objects.map(o=>o.id)),[ws.farm])
+  useWalkKeys(cameraInput,!!walkStart,!!dialog)
   const [pointerMode,setPointerMode]=useState<'orbit'|'pan'>('orbit')
   const handle=useRef<RenderHandle>(null)
   const view=useRef<HTMLDivElement>(null)
@@ -101,13 +113,44 @@ export default function App(){
     nextNotice.current=setTimeout(()=>setToast(null),3800)
   }
   const errorMessage=(error:unknown)=>error instanceof Error?error.message:'The operation could not be completed.'
-  const launch=(m:CameraRequest['mode'])=>{
-    if(presets.includes(m as Preset))setPreset(m as Preset)
+  const goTo=(m:CameraMode,facilityId?:string,duration?:number)=>{
+    if(m!=='Focus selection'&&m!=='Fit farm')setPreset(m)
     if(m==='Water supply inspection')setInspection(i=>({...i,water:true,waste:false,cutaway:true}))
     if(m==='Waste inspection')setInspection(i=>({...i,waste:true,water:false,cutaway:true}))
-    setCamera(c=>({key:c.key+1,mode:m}))
+    setWalkStart(null)
+    clearCameraInput(cameraInput)
+    setCamera(c=>({key:c.key+1,mode:m,facilityId,
+      duration:window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:duration}))
     setOverlay(null)
   }
+  const tour=useFarmTour(goTo)
+  const launch=(m:CameraMode)=>{tour.dismiss();goTo(m)}
+  const endWalk=()=>{
+    if(!walkStart)return
+    clearCameraInput(cameraInput)
+    setWalkStart(null)
+  }
+  const enterWalk=(start:WalkStart)=>{
+    tour.dismiss()
+    clearCameraInput(cameraInput)
+    setWalkStart(old=>({...start,key:(old?.key??0)+1}))
+    setOverlay(null)
+  }
+  const present=()=>{
+    setDrawer(null);setOverlay(null);setDialog(null)
+    setVehiclePlaying(false);setVehicleOpen(false)
+    setPresentationLabels(labelSettings.mode!=='off');setNavigationOpen(true);setPresenting(true)
+  }
+  useEffect(()=>{
+    if(!presenting&&!walkStart)return
+    const onEscape=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape')return
+      if(walkStart){clearCameraInput(cameraInput);setWalkStart(null)}
+      else setPresenting(false)
+    }
+    window.addEventListener('keydown',onEscape)
+    return ()=>window.removeEventListener('keydown',onEscape)
+  },[presenting,walkStart])
   const choose=(id:string|null)=>{ws.select(id);if(!id)setMode('Select')}
   const openVersion=(r:Revision,duplicate=false)=>{
     if(duplicate)ws.fork(r)
@@ -257,7 +300,8 @@ export default function App(){
       clearTimeout(nextNotice.current)
     }
   },[])
-  return <div className="app">
+  const viewName=preset
+  return <div className={`app${presenting?' is-presenting':''}`}>
     <header className="brandbar">
       <button className="brand" onClick={()=>setDialog('project')} aria-label="Niyyah Farms project information"><Logo/><span><strong>Niyyah Farms</strong><small>ARCHITECTURAL DESIGN STUDIO</small></span></button>
       <div className="brand-right"><span className="brand-location"><MapPin size={15}/> Ghazipur, Uttar Pradesh</span><span className="brand-divider"/><span className="owner"><span className="owner-icon">JK</span><span><strong>Jasim Khan</strong><small>Owner & Founder</small></span></span></div>
@@ -265,6 +309,7 @@ export default function App(){
     <div className="workspace-bar">
       <div className="workspace-title"><span className="workspace-icon"><Box size={20}/></span><div><h1>Farm workspace</h1><p>Site plan & livestock facilities</p></div></div>
       <div className="workspace-actions">
+        <button className="button outline-action presentation-action" aria-label="Presentation mode" onClick={present}><ScanLine size={16}/><span>Presentation</span></button>
         <label className="version-select" title={revisionLabel}><span className={`status-dot ${revision?.approved?'approved':''}`}/><select aria-label="Design version" value={ws.current??''} onChange={event=>{const picked=versions.find(item=>item.id===event.target.value);if(picked)openVersion(picked)}}>
           {!ws.current&&<option value="">{revisionLabel}</option>}
           {versions.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
@@ -296,14 +341,23 @@ export default function App(){
         </div>
         <div className={`viewport ${fullscreen?'viewport-expanded':''}`} ref={view}>
           <div className="canvas-container"><Suspense fallback={<div className="graphics-message"><strong>Loading 3D model</strong><span>Preparing the site and architectural components…</span></div>}>
-            <Scene farm={ws.farm} transport={reverse&&yardMode!==yardModes[0]} yardOpen={reverse&&vehicleAllowed} labelSettings={labelSettings} labelNodes={labelNodes} vehiclePlan={plan} vehicleProgress={vehicleOpen&&plan?Math.min(vehicleProgress,plan.stop):null} selected={ws.selected} select={choose} update={edit} inspection={inspection} season={season} quality={quality} camera={camera} ortho={ortho} zoom={zoom} zoomKey={zoomKey} syncZoom={setZoom} mode={mode} handle={handle} pan={pointerMode==='pan'}/>
+            <Scene farm={ws.farm} transport={reverse&&yardMode!==yardModes[0]} yardOpen={reverse&&vehicleAllowed} labelSettings={liveLabels} cameraInput={cameraInput} walkStart={walkStart} cameraPaused={tour.frozen} labelNodes={labelNodes} vehiclePlan={plan} vehicleProgress={vehicleOpen&&plan?Math.min(vehicleProgress,plan.stop):null} selected={ws.selected} select={choose} update={edit} inspection={inspection} season={season} quality={quality} camera={camera} ortho={ortho} zoom={zoom} zoomKey={zoomKey} syncZoom={setZoom} mode={presenting?'Select':mode} handle={handle} pan={pointerMode==='pan'}/>
           </Suspense></div>
-          {refined&&<FacilityLabelOverlay farm={ws.farm} settings={labelSettings} selected={ws.selected} nodes={labelNodes} select={selectVehicle}/>}
+          {refined&&<FacilityLabelOverlay farm={ws.farm} settings={liveLabels} selected={ws.selected} nodes={labelNodes} select={selectVehicle}/>}
           <div className="view-top">
-            <div className="view-label"><span className="view-label-mark"><Box size={15}/></span><div><strong>3D site model</strong><small>{ortho?'Orthographic':preset}</small></div></div>
+            <div className="view-label"><span className="view-label-mark"><Box size={15}/></span><div><strong>3D site model</strong><small>{walkStart?'Walkthrough':ortho?'Orthographic':viewName}</small></div></div>
             <div className="season-controls" aria-label="Season mode">{seasons.map(([s,Icon])=><button key={s} aria-pressed={season===s} onClick={()=>setSeason(s)}><Icon size={15}/><span>{s}</span></button>)}</div>
           </div>
-          <div className="view-right">
+          <CameraNavigation input={cameraInput} available={available} mode={camera.mode} walking={walkStart}
+            open={navigationOpen} setOpen={setNavigationOpen} view={launch} reset={()=>launch(defaultView(ws.farm))}
+            walk={enterWalk} endWalk={endWalk} tourAvailable={reverse} startTour={tour.start} onMotion={()=>{if(tour.state)tour.dismiss()}}/>
+          {presenting&&<div className="viewer-presentation-tools" data-label-obstacle>
+            {refined&&<button type="button" className="button" aria-pressed={presentationLabels}
+              onClick={()=>setPresentationLabels(show=>!show)}>Labels</button>}
+            <button type="button" className="button" onClick={()=>{setPresenting(false);endWalk()}}><X size={15}/>Exit presentation</button>
+          </div>}
+          <FarmTour tour={tour}/>
+          <div className={`view-right${walkStart?' viewer-walking':''}`}>
             <div className="camera-buttons">
               <Tool title="Fit entire farm" onClick={fit}><ScanLine size={18}/></Tool>
               <Tool title="Focus selection" disabled={!selected} onClick={()=>launch(selected?.id===routeId?'Pickup access':'Focus selection')}><Focus size={17}/></Tool>

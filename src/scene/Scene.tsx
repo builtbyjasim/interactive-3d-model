@@ -1,7 +1,6 @@
 import {Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject} from 'react'
 import {Canvas, useFrame, useThree, type ThreeEvent} from '@react-three/fiber'
-import {Html, OrbitControls, PerspectiveCamera, OrthographicCamera, Grid, TransformControls} from '@react-three/drei'
-import type {OrbitControls as OrbitApi} from 'three-stdlib'
+import {Html, Grid, TransformControls} from '@react-three/drei'
 import * as T from 'three'
 import {architecture,animalGeometry} from '../models/geometry'
 import {angle,byId,descendants,world} from '../data/model'
@@ -10,13 +9,15 @@ import {feet} from '../utils/measure'
 import type {Farm,Layer,Object3,Quality,Season} from '../types/farm'
 
 import FacilityLabels, {type LabelSettings} from './FacilityLabels'
-import type {Preset} from './settings'
-export type CameraRequest={key:number;mode:Preset|'Fit farm'|'Focus selection'}
+import CameraRig from './CameraRig'
+import {facilityViews,type CameraInput,type CameraRequest,type WalkStart} from './settings'
+export type {CameraRequest} from './settings'
 export type Inspection={hidden:Layer[];cutaway:boolean;section:boolean;isolate:boolean;dimensions:boolean;waste:boolean;water:boolean;flowAnimation:boolean;expansion:boolean;curtain:number}
 export type Manipulation='Select'|'Move'|'Rotate'|'Resize'
 export type RenderHandle={gl:T.WebGLRenderer;geometry:T.Group}
 type Props={
   farm:Farm; transport:boolean; yardOpen:boolean; labelSettings:LabelSettings; labelNodes:RefObject<Map<string,HTMLButtonElement>>; vehiclePlan?:VehiclePlan; vehicleProgress:number|null;selected:string|null;select:(id:string|null)=>void;update:(id:string,patch:Partial<Object3>)=>void;
+  cameraInput:RefObject<CameraInput>;walkStart:(WalkStart&{key:number})|null;cameraPaused:boolean;
   inspection:Inspection;season:Season;quality:Quality;camera:CameraRequest;ortho:boolean;
   zoom:number;zoomKey:number;syncZoom:(n:number)=>void;mode:Manipulation;pan:boolean;handle:RefObject<RenderHandle|null>
 }
@@ -243,161 +244,6 @@ function Expansion({roadside}:{roadside:boolean}){
     <Html position={[0,12,12]} center><span className="dimension-tag">Additional land · access, water, power and drainage corridors</span></Html>
   </group>
 }
-function framePosition(position:T.Vector3,target:T.Vector3,aspect:number,map:Map<string,Object3>,expansion:boolean){
-  const forward=target.clone().sub(position).normalize()
-  const right=forward.clone().cross(new T.Vector3(0,1,0)).normalize()
-  const up=right.clone().cross(forward)
-  const vertical=Math.tan(angle(43/2))
-  let distance=0
-  const include=(v:T.Vector3)=>{
-    v.sub(target)
-    const depth=v.dot(forward)
-    distance=Math.max(distance,Math.abs(v.dot(right))/(vertical*aspect*.82)-depth,Math.abs(v.dot(up))/(vertical*.84)-depth)
-  }
-  for(const o of map.values()){
-    if(!o.visible||o.kind==='route')continue
-    const v=world(o,map)
-    const rad=angle(v.rotation)
-    const ramp=o.kind==='ramp'||o.kind==='stairs'||o.kind==='vehicle'
-    const w=ramp?o.length:o.width
-    const l=ramp?o.width:o.length
-    const top=o.kind==='ramp'?(o.rise??0)+(o.variant==='vehicle'?o.height:5.2):o.height
-    for(const sx of [-1,1])for(const sz of [-1,1]){
-      const x=sx*w/2,z=sz*l/2
-      const wx=v.x+x*Math.cos(rad)+z*Math.sin(rad),wz=v.z-x*Math.sin(rad)+z*Math.cos(rad)
-      include(new T.Vector3(wx,v.elevation,wz))
-      include(new T.Vector3(wx,v.elevation+top,wz))
-    }
-  }
-  if(expansion){
-    const roadside=map.has('ZONE-FARM')
-    for(const x of roadside?[136,208]:[-140,-67])for(const z of roadside?[-98,82]:[-177,-26])include(new T.Vector3(x,11,z))
-  }
-  return {position:target.clone().addScaledVector(forward,-Math.max(distance,40)),distance}
-}
-
-function CameraRig({props,map}:{props:Props;map:Map<string,Object3>}){
-  const controls=useRef<OrbitApi>(null)
-  const {camera,size}=useThree()
-  const mapRef=useRef(map); mapRef.current=map
-  const newest=useRef(props); newest.current=props
-  const zoomBase=useRef(145)
-  const last=useRef(props.zoomKey)
-  useLayoutEffect(()=>{
-    const c=controls.current
-    if(!c)return
-    const m=mapRef.current
-    const pose=(id:string,fallback:[number,number,number])=>{
-      const o=m.get(id)
-      if(!o)return {pos:new T.Vector3(...fallback),rotation:0,w:30,l:14}
-      const v=world(o,m)
-      return {pos:new T.Vector3(v.x,v.elevation,v.z),rotation:angle(v.rotation),w:o.width,l:o.length}
-    }
-    const {mode}=props.camera
-    const reverse=newest.current.farm.designId==='v3.0'
-    let target=new T.Vector3(0,1,10),position=new T.Vector3(79,87,108)
-    const aspect=size.width/Math.max(1,size.height)
-    const fit=aspect<1.2?Math.min(1.62,1+(1.2-aspect)*.65):1
-    switch(mode){
-      case 'Pickup access':{
-        const gate=pose('GATE-001',[-112,0,33]).pos
-        target=gate.clone().add(new T.Vector3(0,-2,8))
-        position=target.clone().add(new T.Vector3(-54,66,80))
-        break
-      }
-      case 'Front exterior':reverse?position.set(-115,22,3):position.set(7,22,110);break
-      case 'Rear exterior':reverse?position.set(115,24,-3):position.set(-12,24,-110);break
-      case 'Left exterior':reverse?position.set(7,22,-110):position.set(-115,22,3);break
-      case 'Right exterior':reverse?position.set(7,22,110):position.set(115,22,2);break
-      case 'Top view':
-        if(newest.current.farm.site){target.z=0;reverse?position.set(-.05,240,0):position.set(0,240,.05)}
-        else position.set(0,143,.05)
-        break
-      case 'Water supply inspection':{
-        target=pose('WATER-TANK-001',[-44,20,99]).pos.clone().add(new T.Vector3(16,-13,-17))
-        position=target.clone().add(new T.Vector3(-40,67,51))
-        break
-      }
-      case 'Feed warehouse interior':
-      case 'Owner room interior':
-      case 'Goat floor interior':
-      case 'Chicken floor interior':
-      case 'Goat floor interior B':
-      case 'Chicken floor interior B':
-      case 'Waste inspection':{
-        if(mode==='Waste inspection'&&(reverse||newest.current.farm.designId==='v2.2')){
-          const station=pose('WASTE-STATION-001',[45,0,25]).pos
-          target=station.clone().add(new T.Vector3(-7,2,5))
-          position=target.clone().add(new T.Vector3(33,45,55))
-          break
-        }
-        const room=mode==='Feed warehouse interior'||mode==='Owner room interior'
-        const id=mode==='Feed warehouse interior'?'FEED-DRY-001':mode==='Owner room interior'?'OWNER-ROOM-001':mode.endsWith(' B')?'SHED-001-B':'SHED-001'
-        const o=pose(id,[0,0,0])
-        const y=mode.startsWith('Goat floor')?12.45:mode==='Waste inspection'?6.5:4.2
-        const offset=(x:number,z:number)=>new T.Vector3(x,y,z).applyAxisAngle(new T.Vector3(0,1,0),o.rotation).add(o.pos)
-        position=offset(room?0:-o.w*.43,room?o.l*.34:mode.startsWith('Chicken floor')?8:0)
-        target=offset(room?-.4:o.w*.37,room?-o.l*.31:mode.startsWith('Chicken floor')?2:0)
-        break
-      }
-      case 'Focus selection':{
-        const o=pose(newest.current.selected??'',[0,0,0])
-        const selected=m.get(newest.current.selected??'')
-        const elevation=Math.min(selected?.height??3,14)/2
-        target=o.pos.clone().add(new T.Vector3(0,elevation,0))
-        const d=Math.max(5,o.w,o.l,selected?.height??0)*.91*fit
-        position=target.clone().add(new T.Vector3(d*.72,d*.54,d*.83))
-        break
-      }
-      case 'Fit farm':
-        position.set(91,90,113);break
-      default:
-        if(newest.current.inspection.expansion){
-          if(newest.current.farm.site){target.set(35,0,-4);position.set(-120,222,160)}
-          else {target.set(-43,0,-62);position.set(109,164,149)}
-        }
-    }
-    if(newest.current.farm.site&&mode!=='Top view'&&['Aerial overview','Fit farm'].includes(mode)&&!newest.current.inspection.expansion){
-      target.set(-8,3,2)
-      reverse?position.set(-165,220,58):position.set(-125,220,170)
-    }
-    const overview=mode==='Aerial overview'||mode==='Fit farm'||mode==='Top view'||(!!newest.current.farm.site&&mode.endsWith('exterior'))
-    if(overview)position=framePosition(position,target,aspect,m,newest.current.inspection.expansion).position
-    else if(!mode.includes('interior')&&mode!=='Waste inspection'&&mode!=='Focus selection')position.sub(target).multiplyScalar(fit).add(target)
-    zoomBase.current=position.distanceTo(target)
-    c.object.position.copy(position)
-    c.target.copy(target)
-    c.object.up.set(0,1,0)
-    if(c.object instanceof T.OrthographicCamera){
-      c.object.zoom=Math.min(28,Math.max(2,size.height/(mode.includes('interior')?24:Math.max(19,zoomBase.current*.79))))
-      c.object.updateProjectionMatrix()
-      zoomBase.current=c.object.zoom
-    }
-    c.update()
-    props.syncZoom(50)
-  },[props.camera.key,props.ortho,camera,size.width,size.height])
-  useEffect(()=>{
-    if(props.zoomKey===last.current)return
-    last.current=props.zoomKey
-    const c=controls.current;if(!c)return
-    const factor=Math.pow(2,(50-props.zoom)/23)
-    if(c.object instanceof T.OrthographicCamera){c.object.zoom=T.MathUtils.clamp(zoomBase.current/factor,.4,160);c.object.updateProjectionMatrix()}
-    else{
-      const direction=c.object.position.clone().sub(c.target).normalize()
-      c.object.position.copy(c.target).addScaledVector(direction,T.MathUtils.clamp(zoomBase.current*factor,.62,670))
-    }
-    c.update()
-  },[props.zoomKey,props.zoom])
-  const sync=()=>{
-    const c=controls.current;if(!c)return
-    const ratio=c.object instanceof T.OrthographicCamera?zoomBase.current/c.object.zoom:c.object.position.distanceTo(c.target)/zoomBase.current
-    props.syncZoom(Math.round(T.MathUtils.clamp(50-23*Math.log2(ratio),0,100)))
-  }
-  return <>
-    {props.ortho?<OrthographicCamera makeDefault near={.12} far={900} position={[82,73,94]}/>:<PerspectiveCamera makeDefault fov={43} near={.12} far={900} position={[82,73,94]}/>}
-    <OrbitControls ref={controls} makeDefault mouseButtons={{LEFT:props.pan?T.MOUSE.PAN:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.PAN}} enableDamping dampingFactor={.09} minDistance={.58} maxDistance={690} minZoom={.4} maxZoom={160} maxPolarAngle={Math.PI*.535} onChange={sync}/>
-  </>
-}
 function Gizmo({o,map,mode,update}:{o:Object3;map:Map<string,Object3>;mode:Manipulation;update:Props['update']}){
   const ref=useRef<T.Group>(null)
   const v=world(o,map)
@@ -424,21 +270,29 @@ function World(props:Props){
   const map=useMemo(()=>byId(props.farm),[props.farm])
   const selected=props.selected?map.get(props.selected):undefined
   const {inspection}=props
+  const walking=!!props.walkStart
   const visible=useMemo(()=>{
-    const isolated=inspection.isolate&&props.selected?descendants(props.selected,props.farm):null
+    const visit=walking?undefined:facilityViews.find(v=>v.mode===props.camera.mode)
+    const inside=visit?descendants(visit.id,props.farm):null
+    const wing=visit?map.get(visit.id):undefined
+    const isolated=!walking&&inspection.isolate&&props.selected?descendants(props.selected,props.farm):null
     return props.farm.objects.filter(o=>{
       if(o.variant==='transport-barrier'&&!props.transport||o.variant==='yard-closure'&&props.yardOpen)return false
       if(o.variant==='linked-water'&&!inspection.water&&o.id!==props.selected)return false
       if(o.kind==='route'||(isolated&&!isolated.has(o.id)))return false
-      if(inspection.cutaway&&(o.id==='ROOF-002'||o.layer==='Roof'&&o.parentId!=='SHED-001'||o.layer==='Safety mesh'&&o.z>0||o.layer==='Curtains'||o.layer==='Shade nets'))return false
+      if(visit&&inside?.has(o.id)&&o.id!==visit.id){
+        if(o.layer==='Roof'||o.layer==='Curtains'||o.layer==='Shade nets')return false
+        if(visit.floor==='lower'&&wing&&world(o,map).elevation>=world(wing,map).elevation+7)return false
+      }
+      if(!walking&&inspection.cutaway&&(o.id==='ROOF-002'||o.layer==='Roof'&&o.parentId!=='SHED-001'||o.layer==='Safety mesh'&&o.z>0||o.layer==='Curtains'||o.layer==='Shade nets'))return false
       let current:Object3|undefined=o
       while(current){
-        if(!current.visible||(current.layer&&inspection.hidden.includes(current.layer)))return false
+        if(!walking&&(!current.visible||current.layer&&inspection.hidden.includes(current.layer)))return false
         current=current.parentId?map.get(current.parentId):undefined
       }
       return true
     })
-  },[props.farm,props.selected,inspection.hidden,inspection.cutaway,inspection.isolate,inspection.water,props.transport,props.yardOpen,map])
+  },[props.farm,props.selected,inspection.hidden,inspection.cutaway,inspection.isolate,inspection.water,props.transport,props.yardOpen,props.camera.mode,walking,map])
   useEffect(()=>{
     if(content.current)props.handle.current={gl,geometry:content.current}
     return ()=>{props.handle.current=null}
@@ -460,16 +314,16 @@ function World(props:Props){
     <mesh rotation-x={-Math.PI/2} position-y={ground-1.15} receiveShadow><planeGeometry args={[1800,1800]}/><meshStandardMaterial color="#b5bfad" roughness={1}/></mesh>
     <Grid position={[0,ground-1.111,0]} args={[300,300]} infiniteGrid cellSize={4} cellThickness={.6} cellColor="#9da992" sectionSize={20} sectionThickness={1} sectionColor="#929f89" fadeDistance={270} fadeStrength={1.35}/>
     <group ref={content}>
-      {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={inspection} refined={refined}/>)}
+      {visible.map(o=><Item key={o.id} o={o} transform={o.id===vehicleId&&activePose?activePose:world(o,map)} selected={props.selected===o.id} select={props.select} quality={props.quality} season={props.season} inspection={props.walkStart?{...inspection,section:false}:inspection} refined={refined}/>)}
     </group>
     {props.vehiclePlan&&(props.vehicleProgress!==null||props.selected===routeId)&&<VehicleRoute plan={props.vehiclePlan} selected={props.selected===routeId} onSelect={()=>props.select(routeId)}/>}
     {inspection.water&&reverse&&<WaterFlows map={map} selected={props.selected} animate={inspection.flowAnimation}/>}
     {inspection.waste&&<Waste map={map} reverse={reverse} vertical={props.farm.designId==='v2.1'||refined} refined={refined} animate={inspection.flowAnimation}/>}
     {inspection.expansion&&<Expansion roadside={!!props.farm.site}/>}
-    {selected&&!selected.locked&&props.mode!=='Select'&&visible.includes(selected)&&<Gizmo key={selected.id} o={selected} map={map} mode={props.mode} update={props.update}/>}
+    {!props.walkStart&&selected&&!selected.locked&&props.mode!=='Select'&&visible.includes(selected)&&<Gizmo key={selected.id} o={selected} map={map} mode={props.mode} update={props.update}/>}
     {props.farm.objects.some(o=>o.facility)&&<FacilityLabels map={map} objects={visible}
-      interior={reverse&&props.camera.mode.includes('interior')} settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
-    <CameraRig props={props} map={map}/>
+      interior={!!props.walkStart||reverse&&props.camera.mode.includes('interior')} settings={props.labelSettings} selected={props.selected} vehiclePose={activePose} nodes={props.labelNodes}/>}
+    <CameraRig props={props} map={map} geometry={content} visible={visible}/>
   </>
 }
 class GraphicsBoundary extends Component<{children:ReactNode},{failed:boolean}>{

@@ -326,3 +326,54 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green);f
 .yard-controls select { font:inherit; max-width:100%; }
 .revision-form fieldset { min-width:0; border:1px solid #d8dace; border-radius:6px; padding:.8rem; }
 .revision-form legend { padding:0 .3rem; font-weight:600; }
+
+.viewer-navigation{position:absolute;left:13px;top:70px;bottom:52px;z-index:4;width:min(300px,calc(100% - 68px));display:flex;align-items:flex-start;flex-direction:column;gap:5px;pointer-events:none}
+.viewer-navigation-toggle,.viewer-camera-panel{pointer-events:auto}
+.viewer-navigation-toggle{background:#fbfaf4;box-shadow:0 2px 7px #35433316;font-weight:650}
+.viewer-navigation-toggle:not([aria-expanded=true]){flex:none}
+.viewer-camera-panel,.viewer-tour,.viewer-presentation-tools{color:#233a2e;background:#fbfaf4f5;border:1px solid #dfe3d6;border-radius:9px;box-shadow:0 8px 30px #1a342329}
+.viewer-camera-panel{width:100%;min-height:0;display:flex;flex-direction:column;gap:7px;padding:8px}
+.viewer-camera-tabs,.viewer-walk-actions,.viewer-tour-buttons{display:flex;gap:5px;align-items:center}
+.viewer-camera-tabs .button{flex:1;min-width:0;padding-inline:3px;justify-content:center;font-size:.76rem}
+.viewer-camera-tabs [aria-pressed=true],.viewer-view-grid [aria-pressed=true],.viewer-presentation-tools [aria-pressed=true]{background:#e7eddf;border-color:#b9c9b5;color:#173b2a}
+.viewer-camera-scroll{overflow:auto;min-height:0;padding:0 2px 2px;overscroll-behavior:contain;scrollbar-gutter:stable}
+.viewer-camera-scroll h3{font-size:.72rem;letter-spacing:.035em;margin:7px 0 5px;color:#4c6052}
+.viewer-view-grid,.viewer-movement{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.viewer-view-grid .button,.viewer-movement .button{font-size:.75rem;justify-content:flex-start;min-height:33px;padding:4px 6px;text-align:left;white-space:normal}
+.viewer-movement .button{touch-action:none;user-select:none;-webkit-user-select:none}
+.viewer-movement .button svg{flex:none}
+.viewer-tour-start{align-self:stretch;justify-content:center;min-height:32px}
+.viewer-reset{margin-top:7px}
+.viewer-walk-start{display:grid;gap:4px;font-size:.76rem}
+.viewer-walk-start select,.viewer-tour select{background:#fffef9;border:1px solid #cdd5c9;border-radius:5px;color:#294135;font:inherit;padding:4px;max-width:100%}
+.viewer-walk-actions{margin:6px 0}
+.viewer-walk-actions .button{font-size:.74rem}
+.viewer-key-hint{display:block;margin-top:6px;color:#546458;font-size:.7rem}
+.viewer-tour{position:absolute;z-index:5;bottom:11px;left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);padding:7px;display:grid;gap:4px}
+.viewer-tour-heading{display:flex;gap:8px;align-items:baseline;font-size:.79rem}
+.viewer-tour-heading small{white-space:nowrap;color:#627365}.viewer-tour-heading strong{line-height:1.1}
+.viewer-tour-buttons label{display:flex;align-items:center;gap:4px;font-size:.72rem;padding-inline:3px}
+.viewer-tour-buttons .button{padding:4px;min-width:34px;min-height:33px;justify-content:center}
+.viewer-presentation-tools{position:absolute;right:13px;top:64px;z-index:6;display:flex;gap:5px;padding:4px}
+.viewer-presentation-tools .button{min-height:33px;font-size:.76rem}
+.is-presenting>.brandbar,.is-presenting>.workspace-bar,.is-presenting>.mobile-bar,.is-presenting>.status-bar,
+.is-presenting .left-panel,.is-presenting .right-panel,.is-presenting .viewport-toolbar,.is-presenting .command-panel,
+.is-presenting .view-right,.is-presenting .view-bottom,.viewer-walking{display:none}
+.is-presenting .main{display:block}
+.is-presenting .viewport{position:fixed;inset:0;z-index:12;min-height:0}
+@media(max-width:650px){
+  .viewer-navigation{left:8px;top:54px;bottom:48px;width:min(267px,calc(100% - 54px))}
+  .viewer-navigation-toggle{min-height:34px;font-size:.75rem;padding:4px 6px}
+  .viewer-view-grid .button,.viewer-movement .button{min-height:38px}
+  .viewer-presentation-tools{right:8px;top:52px}
+  .is-presenting .viewer-camera-panel{margin-top:38px}
+  .viewer-tour{bottom:6px}
+}
+@media(max-height:470px){
+  .viewer-navigation{bottom:44px;top:49px}
+  .viewer-navigation-toggle{min-height:30px}
+}
+
+@media(max-width:374px){
+  .viewer-presentation-tools{top:88px}
+}
