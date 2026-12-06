@@ -1,6 +1,7 @@
 import source from './baseline.json'
 import {rebuildSite,validateSite} from './site'
-import { kinds, zones, materials, layers, type Farm, type Object3 } from '../types/farm'
+import {validateWasteAssumptions} from './waste'
+import { kinds, zones, materials, layers, facilityGroups, type Farm, type Object3 } from '../types/farm'
 export const baseline = source as Farm
 export const byId = (farm: Farm) => new Map(farm.objects.map(o => [o.id, o]))
 export function angle(deg: number) { return deg * Math.PI / 180 }
@@ -21,10 +22,11 @@ export function descendants(id: string, farm: Farm) {
 }
 export function importFarm(input: unknown): Farm {
   if (!input || typeof input !== 'object') throw Error('Choose a Niyyah Farms project JSON file.')
-  const data = input as {farm?:unknown;schema?:number;label?:string;objects?:unknown[];site?: Farm['site']}
+  const data = input as {farm?:unknown;schema?:number;label?:string;objects?:unknown[];site?: Farm['site'];wasteAssumptions?:unknown}
   if (data.farm) return importFarm(data.farm)
   if ((data.schema !== 1 && data.schema !== 2) || typeof data.label !== 'string' || !Array.isArray(data.objects) || data.objects.length > 1500) throw Error('Unsupported scene schema or object count.')
   if(data.schema===2){if(!data.site)throw Error('The roadside site settings are missing.');validateSite(data.site)}
+  if(data.wasteAssumptions!==undefined)validateWasteAssumptions(data.wasteAssumptions)
   const ids = new Set<string>()
   for (const raw of data.objects) {
     if (!raw || typeof raw !== 'object') throw Error('Invalid scene object.')
@@ -32,6 +34,7 @@ export function importFarm(input: unknown): Farm {
     if (typeof o.id !== 'string' || !/^[\w-]{1,100}$/.test(o.id) || ids.has(o.id) || typeof o.name !== 'string' || o.name.length > 150 || !kinds.includes(o.kind) || !zones.includes(o.zone) || !materials.includes(o.material) || (o.layer && !layers.includes(o.layer)) || !/^#[0-9a-f]{6}$/i.test(o.color) || typeof o.visible !== 'boolean' || typeof o.locked !== 'boolean') throw Error('An object has invalid properties or a duplicate ID.')
     if ([o.x,o.z,o.elevation,o.rotation,o.width,o.length,o.height].some(v => !Number.isFinite(v) || Math.abs(v) > 10000) || [o.width,o.length,o.height].some(v => v < .05)) throw Error(`Invalid dimensions or transform on ${o.id}.`)
     if ((o.related && (!Array.isArray(o.related) || o.related.some(v=>typeof v!=='string'))) || (o.notes !== undefined && typeof o.notes !== 'string') || [o.rise,o.slope,o.landing,o.count,o.rowSpacing,o.yieldPerCut,o.cutsPerYear,o.dryMatterPercent,o.wheelbase,o.turnRadius].some(v=>v!==undefined && (!Number.isFinite(v) || v < 0 || v > 10000))) throw Error(`Invalid optional properties on ${o.id}.`)
+    if((o.facility!==undefined&&!facilityGroups.includes(o.facility))||(o.facilityDetail!==undefined&&typeof o.facilityDetail!=='boolean'))throw Error('Invalid facility classification.')
     if(o.polygon&&(!Array.isArray(o.polygon)||o.polygon.length>16||o.polygon.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.z))))throw Error('Invalid object outline.')
     if(o.kind==='vehicle'&&(!(o.wheelbase&&o.wheelbase<o.length)||!(o.turnRadius&&o.turnRadius>=o.wheelbase)))throw Error('Invalid pickup wheelbase or turning radius.')
     if(o.kind==='crop'&&(!o.rowSpacing||o.rowSpacing<.5))throw Error('Invalid crop row spacing.')

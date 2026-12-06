@@ -4,6 +4,8 @@ import {byId,world} from '../data/model'
 import {materials,type Farm,type Object3} from '../types/farm'
 import {feet,number,parseFeet} from '../utils/measure'
 import type {Finding} from '../validation/checks'
+import {facilityCapacities} from '../data/facilities'
+import {wastePlan} from '../data/waste'
 import {polygonArea} from '../data/site'
 import {cropChoices} from './MasterPlan'
 import {ObjectIcon} from './Explorer'
@@ -25,7 +27,7 @@ function Field({label,value,apply,disabled,measurement=true}:{label:string;value
   return <label className="property-field" htmlFor={id}><span>{label}</span><input id={id} value={draft} disabled={disabled} aria-invalid={error} title={error?'Use decimal feet or feet and inches.':undefined} onChange={e=>{setDraft(e.target.value);setError(false)}} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
 }
 function Section({title,children}:{title:string;children:ReactNode}){return <section className="property-section"><h3>{title}</h3>{children}</section>}
-export default function Inspector({o,farm,version,siteSettings,findings,edit,deselect,duplicate,remove,reset,copy}:{o?:Object3;farm:Farm;version:string;siteSettings?:()=>void;findings:Finding[];edit:(id:string,p:Partial<Object3>)=>boolean;deselect:()=>void;duplicate:()=>void;remove:()=>void;reset:()=>void;copy:()=>void}){
+export default function Inspector({o,farm,version,siteSettings,focus,findings,edit,deselect,duplicate,remove,reset,copy}:{o?:Object3;farm:Farm;version:string;siteSettings?:()=>void;focus:()=>void;findings:Finding[];edit:(id:string,p:Partial<Object3>)=>boolean;deselect:()=>void;duplicate:()=>void;remove:()=>void;reset:()=>void;copy:()=>void}){
   const [tab,setTab]=useState<'Properties'|'Constraints'>('Properties')
   const [name,setName]=useState(o?.name??'')
   useEffect(()=>{setName(o?.name??'');setTab('Properties')},[o?.name,o?.id])
@@ -33,6 +35,8 @@ export default function Inspector({o,farm,version,siteSettings,findings,edit,des
   const set=(patch:Partial<Object3>)=>edit(o.id,patch)
   const pose=world(o,byId(farm))
   const derived=!!farm.site&&['site','road','parcel','route'].includes(o.kind)
+  const capacity=o.facility?facilityCapacities(farm).get(o.id):undefined
+  const storage=o.facility==='Waste management'?wastePlan(farm)?.outputs.find(item=>item.id===o.id):undefined
   const related=findings.filter(i=>i.ids?.includes(o.id))
   return <div className="inspector-content">
     <div className="panel-heading"><div className="panel-icon"><SlidersHorizontal size={18}/></div><div><h2>Inspector</h2><p>Component properties</p></div><button className="icon-button close-selection" title="Clear selection" onClick={deselect}><X size={17}/></button></div>
@@ -40,6 +44,7 @@ export default function Inspector({o,farm,version,siteSettings,findings,edit,des
     <div className="explorer-tabs inspector-tabs">{(['Properties','Constraints'] as const).map(t=><button className={tab===t?'active':''} key={t} onClick={()=>setTab(t)}>{t}{t==='Constraints'&&related.length>0&&<small>{related.length}</small>}</button>)}</div>
     <div className="inspector-scroll">
       {tab==='Properties'?<>
+        {o.facility&&<Section title="Facility"><button className="button" onClick={focus}>Focus on Area</button>{capacity&&<p className="muted">{capacity}</p>}{storage?.capacity!==undefined&&<p className="muted">{number(storage.capacity)} {storage.unit} usable storage · {storage.days===undefined?'Holding interval pending':`${number(storage.days)} days to modeled capacity`}</p>}</Section>}
         {derived&&siteSettings&&o.kind!=='route'&&<Section title="Site configuration"><button className="button" onClick={siteSettings}>Edit boundary and levels</button></Section>}
         <Section title="Dimensions"><div className="input-grid">
           <Field label="Width" value={o.width} disabled={o.locked} apply={width=>set({width})}/>

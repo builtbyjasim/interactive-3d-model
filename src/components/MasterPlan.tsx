@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {bounds,polygonArea,resizeSite,siteSpans,siteZones} from '../data/site'
+import {forwardExitScreen} from '../validation/alternatives'
 import {roadRouteReview,type VehiclePlan} from '../data/vehicle'
 import {number} from '../utils/measure'
 import type {Farm,SitePlan} from '../types/farm'
@@ -78,7 +79,7 @@ export function Agriculture({farm,select}:{farm:Farm;select:(id:string)=>void}){
   </div>
 }
 
-export function VehicleControls({plan,progress,playing,play,pause,reset,select,close}:{plan:VehiclePlan;progress:number;playing:boolean;play:()=>void;pause:()=>void;reset:()=>void;select:(id:string)=>void;close:()=>void}){
+export function VehicleControls({plan,exit,progress,playing,play,pause,reset,select,close}:{plan:VehiclePlan;exit?:ReturnType<typeof forwardExitScreen>;progress:number;playing:boolean;play:()=>void;pause:()=>void;reset:()=>void;select:(id:string)=>void;close:()=>void}){
   const blocked=!!plan.problem&&progress>=plan.stop
   return <section className="vehicle-panel" aria-label="Vehicle simulation">
     <header><div><strong>Pickup route</strong><small>{blocked?'Stopped at obstruction':progress>=1?'Route complete':plan.pose(progress).phase}</small></div><button className="button" onClick={close}>Close</button></header>
@@ -90,13 +91,15 @@ export function VehicleControls({plan,progress,playing,play,pause,reset,select,c
     </div>
     {plan.problem&&<p className="master-error">Clearance conflict · {plan.problem.obstruction}</p>}
     {plan.issues.map(issue=><p key={issue} className="master-error">{issue}</p>)}
+    {exit&&<details><summary>Forward-exit alternatives</summary><p>Screened circular sweep {number(exit.outsideDiameter)} ft across. The court's short side is {number(exit.courtWidth)} ft.</p>
+      <p>Review a verified internal multi-point bay, a smaller suitable pickup, or a separate turnaround on additional land.</p></details>}
     <p>{roadRouteReview}</p>
   </section>
 }
 
 export function siteLabel(farm:Farm){
   if(!farm.site)return '120 × 60 ft site'
-  if(farm.designId==='v2.1'){
+  if(farm.designId==='v2.1'||farm.designId==='v2.2'){
     const {frontage,depth}=siteSpans(farm.site)
     return `${number(frontage)} ft frontage · ${number(depth)} ft depth`
   }

@@ -110,12 +110,15 @@ function building(p:Parts,o:Object3,equipment:boolean){
   p.box(w*.23,1.95,l/2,w*.34,3.4,.17,color)
   p.box(0,h-.12,0,w+.19,.23,l+.18,'#788372','steel')
   if(!equipment)return
-  if(kind==='room') furniture(p,w,l,variant)
+  if(kind==='room'){if(variant!=='bath-fitted')furniture(p,w,l,variant)}
   else for(const side of [-1,1]) for(let j=0;j<Math.max(1,Math.floor(l/4));j++){
     const x=side*w*.31,z=-l*.37+j*3.4
     p.box(x,.34,z,w*.26,.22,2.6,'#887252')
     for(let tier=0;tier<3;tier++){
       const colors=['#ae9356','#c0a468','#9b854e']
+      if(o.facility&&tier===0){
+        for(const slat of [-.8,0,.8])p.box(x,.46,z+slat,w*.255,.06,.16,'#9a825e')
+      }
       if(variant==='dry'){
         p.box(x,.82+tier*.75,z,w*.245,.69,2.45,colors[(j+tier)%3])
         for(const horizontal of [-.72,.72]) p.box(x,.82+tier*.75,z+horizontal,w*.25,.71,.035,'#6a5b3e')
@@ -123,7 +126,7 @@ function building(p:Parts,o:Object3,equipment:boolean){
     }
   }
 }
-function animal(p:Parts,variant:string|undefined,seed:number,high:boolean){
+function animal(p:Parts,variant:string|undefined,seed:number,high:boolean,refined:boolean){
   const goat=variant==='goats', fur=goat?['#c4af90','#ddd0b4','#674e3a','#9c7957'][seed%4]:['#93704b','#3e3f35','#e3c8a5','#a0462e'][seed%4]
   if(goat){
     p.egg(0,1.46,0,1.03,.88,2.48,fur)
@@ -132,6 +135,12 @@ function animal(p:Parts,variant:string|undefined,seed:number,high:boolean){
     for(const sx of [-1,1]){
       for(const z of [-.69,.71]) p.beam([sx*.31,.1,z],[sx*.36,1.35,z],.14,fur,.14,'rough')
       p.egg(sx*.4,2.04,1.22,.45,.18,.27,fur)
+      if(refined){
+        const darkMark=seed===2?'#352e26':'#625342'
+        for(const z of [-.69,.71])p.egg(sx*.31,.1,z+.04,.22,.18,.29,darkMark)
+        p.egg(sx*.287,2.09,1.35,.081,.08,.112,'#322a22')
+        p.egg(sx*.39,1.56,-.34,.27,.35,1.04,seed===2?'#92765b':'#e0d0b4')
+      }
       if(high) p.beam([sx*.15,2.2,1.11],[sx*.2,2.57,.93],.085,'#796f59',.075,'rough')
     }
     p.egg(0,1.91,1.55,.47,.3,.22,'#4c4034')
@@ -140,6 +149,14 @@ function animal(p:Parts,variant:string|undefined,seed:number,high:boolean){
     p.egg(0,.48,0,.59,.57,.89,fur)
     p.egg(0,.7,.25,.35,.5,.42,fur)
     p.egg(0,.93,.39,.27,.27,.29,fur)
+    if(refined){
+      const feather=['#654a33','#57594b','#b79471','#753d31'][seed%4]
+      p.egg(0,.71,-.36,.22,.26,.45,feather)
+      for(const sx of [-1,1]){
+        p.egg(sx*.22,.5,-.04,.19,.34,.64,feather)
+        p.egg(sx*.128,.962,.436,.044,.047,.048,'#322a22')
+      }
+    }
     if(high){
       p.egg(0,1.075,.36,.06,.13,.17,'#a54931')
       p.egg(0,.91,.53,.11,.08,.16,'#c09d56')
@@ -147,7 +164,7 @@ function animal(p:Parts,variant:string|undefined,seed:number,high:boolean){
     }
   }
 }
-export function animalGeometry(variant:string|undefined,seed:number,high:boolean){const p=new Parts();animal(p,variant,seed,high);return p.finish()}
+export function animalGeometry(variant:string|undefined,seed:number,high:boolean,refined:boolean){const p=new Parts();animal(p,variant,seed,high,refined);return p.finish()}
 
 function pickup(parts:Parts,o:Object3){
   const {width:w,length:l,height:h,color}=o
@@ -170,6 +187,7 @@ function pickup(parts:Parts,o:Object3){
       const wheel=tilt(Math.PI/2)
       parts.round(x,tire,side*w*.40,tire,w*.17,'#252622','rough',wheel)
       parts.round(x,tire,side*w*.49,tire*.57,.12,'#a1a59e','steel',wheel)
+      if(o.facility)parts.round(x,tire,side*w*.56,tire*.18,.04,'#666d67','steel',wheel)
     }
   }
   parts.box(l*.49,h*.45,0,.11,h*.16,w*.47,base)
@@ -207,6 +225,16 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
     case 'corner':
       p.box(0,h/2,0,w,h,l,c)
       p.box(0,h*.8,0,w*1.16,.17,l*1.16,'#e9e0ca')
+      break
+    case 'station':
+      p.box(0,.07,0,w,.14,l,'#9f9783')
+      p.box(0,h*.33,-l/2,w,h*.66,.15,'#9a927f')
+      for(const side of [-1,1]){
+        p.box(side*w/2,.31,0,.14,.45,l,c)
+        for(const z of [-l/2,l/2])p.box(side*w/2,h*.47,z,.14,h*.94,.14,steel,'steel')
+      }
+      for(const x of [-w*.22,w*.22])p.box(x,h*.47,l/2-.18,.14,h*.94,.14,steel,'steel')
+      p.box(0,h*.91,l/2,w,.16,.16,steel,'steel')
       break
     case 'parcel': case 'route': break
     case 'site':
@@ -283,7 +311,7 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
           if(end>start)fence(p,end-start,h,(start+end)/2,l/2,0,0,c)
         }
       }else enclosed(p,w,l,h,c)
-      if(options.equipment){
+      if(options.equipment&&variant!=='fitted'){
         if(o.kind==='pen'){
           p.box(-w*.2,.18,-l*.29,w*.48,.31,l*.31,'#aa9473')
           p.box(0,.63,l/2-.35,w*.72,.2,.62,'#8b9285','steel')
@@ -385,6 +413,12 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       else p.box(0,h,0,w,.16,.2,c)
       break
     case 'tank': {
+      if(variant==='buried-tank'){
+        p.box(0,h-.04,0,w,.08,l,'#aaa194')
+        p.round(0,h,0,Math.min(w,l)*.29,.07,'#554e4c','steel')
+        p.box(0,h+.05,0,.36,.06,.07,'#767c72','steel')
+        break
+      }
       const support=variant==='tower'?h*.53:.15,r=Math.min(w,l)*.43,body=h-support
       if(variant==='tower') for(const x of [-w*.39,w*.39]) for(const z of [-l*.39,l*.39]){
         p.box(x,.18,z,.55,.36,.55,foundation)
@@ -396,6 +430,10 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
       for(const ratio of [.17,.38,.63,.81]) p.round(0,support+body*ratio,0,r*1.045,.1,c,materialStyle)
       p.round(0,support+body*.92,0,r,body*.15,c,materialStyle,undefined,r*.69)
       p.round(0,h,0,r*.28,.14,dark)
+      if(o.facility){
+        p.beam([0,support+.24,r*.90],[0,support+.24,l*.55],.13,'#76858c')
+        p.box(0,support+.24,l*.55,.24,.20,.24,'#747568','steel')
+      }
       break
     }
     case 'pipe':
@@ -420,11 +458,37 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
         p.box(x,1.16,0,.16,2.3,l,c)
       }
       p.box(0,1.16,-l/2,w,2.3,.16,c)
-      for(let i=0;i<7;i++)p.egg((i%3-1)*w*.21,.65,-l*.22+(i%2)*l*.3,w*.37,1.2,l*.47,'#63543a')
-      roofSlope(p,w+.4,l+.4,.56,1,'#b0b6a0',options.detail,h-.5)
+      for(let i=0;i<7;i++)p.egg((i%3-1)*w*.21,.65,-l*.22+(i%2)*l*.3,w*.37,1.2,l*.47,variant==='contained-bay'?c:'#63543a')
+      if(variant==='contained-bay')p.box(0,.23,l/2,w,.20,.18,'#a49a86')
+      else roofSlope(p,w+.4,l+.4,.56,1,'#b0b6a0',options.detail,h-.5)
       break
     case 'equipment':
-      if(variant==='light'){
+      if(variant==='drinker'){
+        p.round(0,.45,0,w*.48,.23,c)
+        p.round(0,.57,0,w*.40,.045,'#81a6a1')
+      }else if(variant==='trough'){
+        p.box(0,.63,0,w,.20,l,c,'steel')
+        for(const z of [-l*.43,l*.43])p.box(0,.79,z,w,.33,.075,c,'steel')
+      }else if(variant==='shower'){
+        p.box(0,.04,0,w,.08,l,'#a9b4a6')
+        p.box(w/2,2.6,0,.11,5.2,l,'#6c8e87','glass')
+        p.box(-w*.37,4.7,-l*.34,.19,.13,.25,'#818984','steel')
+      }else if(variant==='toilet'){
+        p.round(0,.48,0,.69,.92,'#e2ddd0')
+        p.box(0,1.16,-l*.27,1.35,1,.52,'#e2ddd0')
+      }else if(variant==='sink'){
+        p.box(0,2.45,0,w,.38,l,c)
+        p.box(0,1.12,0,.38,2.22,.36,'#b9beaf')
+        p.box(0,2.69,-l*.32,.12,.28,.15,'#7d8989','steel')
+      }else if(variant==='cart'){
+        p.box(0,h*.55,0,w,h*.71,l,c,'steel')
+        p.box(0,h*.94,0,w+.06,.12,l+.06,'#8b8369','steel')
+        for(const x of [-w*.38,w*.38])for(const z of [-l*.33,l*.33])p.round(x,.18,z,.17,.11,'#3f4239','rough',tilt(Math.PI/2))
+      }else if(variant==='extinguisher'){
+        p.round(0,h*.42,0,w*.35,h*.73,c,'steel')
+        p.box(0,h*.53,w*.35,w*.38,.27,.025,'#e1dbc8')
+        p.box(0,h*.91,0,.18,.17,.12,'#444940','steel')
+      }else if(variant==='light'){
         p.round(0,h/2,0,.085,h,steel,'steel')
         p.beam([0,h,0],[0,h,.67],.11,steel)
         p.box(0,h,.69,w,.19,l,'#737e72','steel')
@@ -439,6 +503,10 @@ export function architecture(o:Object3, options:{season:Season;curtain:number;de
         p.box(0,h/2,0,w,h,l,c,materialStyle)
         p.box(0,h*.73,l*.51,w*.62,h*.22,.04,'#384a3e')
         p.box(w*.29,h*.55,l*.55,.1,h*.11,.1,'#c9aa78','steel')
+        if(variant==='medicine'){
+          p.box(0,h*.58,l*.54,w*.08,h*.25,.05,'#9a4e49')
+          p.box(0,h*.58,l*.54,w*.38,h*.05,.05,'#9a4e49')
+        }
       }
       break
     case 'sign':

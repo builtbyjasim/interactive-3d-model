@@ -9,7 +9,7 @@ const allocations=[
   ['Pathways, chicken run and flexible space',2512.5]
 ] as const
 
-const vehicleIds=new Set(['ENTRY-001','ACCESS-001','VEHICLE-COURT-001','LOADING-001','PARKING-001','DISPATCH-APRON-001','LOADING-RAMP-001'])
+const vehicleIds=new Set(['ENTRY-001','ACCESS-001','VEHICLE-COURT-001','LOADING-001','PARKING-001','DISPATCH-APRON-001','UNLOADING-APRON-001','LOADING-RAMP-001'])
 function allocationIndex(o:Object3){
   if(o.parentId||o.zone==='Fodder cultivation')return -1
   if(o.id==='SHED-001')return 0

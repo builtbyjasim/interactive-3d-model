@@ -1202,3 +1202,7 @@ The requirements above describe V1.0 and remain part of its record. The roadside
 ## Vertical roadside correction
 
 V2.1 supersedes the default orientation with 225 ft of west-side road frontage along Z and 121 ft of outward depth along X. Keep the upper fodder and lower commercial parcels equal in area and retain the earlier scenes. [V2.1 requirements](docs/V2.1-BRIEF.md) · [Model and survey assumptions](docs/ROADSIDE-V2.1.md)
+
+## Facility and safety refinement
+
+V2.2 retains the V2.1 portrait site and adds an annotated facility directory, waste capacity planning, and vehicle and yard screens. Preserve V1.0, V2.0 and V2.1 and retain the recorded layout and sizing concerns for owner review. [V2.2 requirements](docs/V2.2-BRIEF.md) · [V2.2 design assumptions](docs/ROADSIDE-V2.2.md)

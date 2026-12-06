@@ -295,3 +295,28 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green);f
 @media(max-width:460px){.viewport-toolbar:has(.master-tools){flex-wrap:wrap}.viewport-toolbar:has(.master-tools) .toolbar-spacer{min-width:1px}.viewport-toolbar:has(.master-tools) .toolbar-layers{padding-inline:4px}}
 
 @media(max-width:520px){.viewport-toolbar:has(.master-tools){height:auto;min-height:43px;flex-wrap:wrap;padding-block:4px}.viewport-toolbar .master-tools{order:3;width:100%}.workspace-bar:has(.version-select) .workspace-title{min-width:0}.workspace-bar:has(.version-select) .workspace-title h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+.facility-label-layer{position:absolute;inset:0;z-index:1;pointer-events:none}
+.view-top,.view-bottom,.view-right{z-index:2}
+.facility-label{transform-origin:top left;position:absolute;left:0;top:0;visibility:hidden;pointer-events:auto;max-width:186px;min-width:57px;min-height:33px;padding:5px 8px;text-align:center;color:#f5f0e3;background:#14392df5;border:1px solid #d8b878ba;border-radius:6px;box-shadow:0 2px 6px #102a2445;line-height:1.15;cursor:pointer}
+.facility-label strong{display:block;font-size:.77rem;font-weight:650}
+.facility-label small{display:block;margin-top:3px;font-size:.68rem;color:#f7edda}
+.facility-label .facility-label-id{color:#ead099;letter-spacing:.025em}
+.facility-label[aria-pressed=true],.facility-label:hover,.facility-label:focus-visible{background:#1c4a3b;border-color:#efcb86;outline:1px solid #efcb86}
+.facility-label::after{content:"";position:absolute;top:100%;left:50%;height:7px;border-left:1px solid #d8b878}
+.facility-directory{display:flex;flex-direction:column;overflow:hidden;min-height:0;flex:1}
+.facility-schedule{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 10px 6px;color:#536455}
+.facility-schedule .button{font-size:.73rem;padding:4px 6px}
+.facility-group{padding:0 5px 6px}
+.facility-group h3{font-size:.79rem;color:#425a47;margin:7px 2px 4px}
+.facility-row{border:0;background:none;width:100%;display:flex;justify-content:space-between;align-items:center;gap:5px;text-align:left;padding:6px 5px;border-radius:5px;color:#19382f;cursor:pointer}
+.facility-row:hover,.facility-row[aria-pressed=true]{background:#eee9d5}
+.facility-row svg{flex:none;color:#8b753d}
+.facility-row strong,.facility-row small{display:block}
+.facility-row strong{font-size:.79rem}.facility-row small{color:#5b665a;font-size:.69rem;margin-top:3px}
+.label-options{display:grid;gap:8px}
+.label-options select{max-width:100%}
+.waste-legend .button{padding:3px 6px;font-size:.72rem;min-height:25px}
+.vehicle-panel details{margin-top:7px}.vehicle-panel summary{color:#604928;cursor:pointer}
+@media(max-width:600px){.facility-label{max-width:128px;min-height:36px;padding-inline:5px}.facility-label strong{font-size:.72rem}.facility-label small{font-size:.64rem}}
+@media(max-width:1140px){.viewport-toolbar:has(.master-tools button[aria-label="Facility labels"]){height:auto;min-height:43px;flex-wrap:wrap;padding-block:4px}.viewport-toolbar:has(.master-tools button[aria-label="Facility labels"]) .master-tools{order:3;width:100%}}

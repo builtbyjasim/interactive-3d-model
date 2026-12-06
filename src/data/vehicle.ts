@@ -51,7 +51,7 @@ export function vehiclePlan(farm:Farm){
       rotation:Math.atan2(-dz,dx)*180/Math.PI,phase:outbound?'Reversing to road':progress>=.54?'Parked at loading bay':u<0?'Approaching gate':u<ramp.length?'Descending entrance':'Approaching loading bay'}
   }
   const obstacles=farm.objects.filter(o=>o.id!==vehicleId&&([
-    'shed','room','store','compost','tank','pen','chicken','frame','equipment','stairs','sign','mesh','gate'
+    'shed','room','store','station','compost','tank','pen','chicken','frame','equipment','stairs','sign','mesh','gate'
   ].includes(o.kind)||o.kind==='ramp'&&o.id!==ramp.id)&&!o.parentId&&o.id!==gate.id)
   const footprints=obstacles.map(o=>objectFootprint(o,objects))
   const gateOpening=gate.width
@@ -73,6 +73,15 @@ export function vehiclePlan(farm:Farm){
   if(gate.width<vehicle.width+2||ramp.width<vehicle.width+2)issues.push('Gate or ramp leaves less than 1 ft of lateral clearance per side.')
   if((ramp.rise??0)/ramp.length>.125)issues.push('Entrance grade exceeds the 12.5% concept screening threshold. Check transitions and loaded ground clearance.')
   if((vehicle.wheelbase??0)>=vehicle.length||radius<(vehicle.wheelbase??0))issues.push('Wheelbase or turning radius is inconsistent with the pickup length.')
+  if(farm.designId==='v2.2'){
+    for(const id of ['PARKING-001','DISPATCH-APRON-001']){
+      const area=objects.get(id)
+      if(!area)continue
+      if(Math.max(area.width,area.length)<vehicle.length+extraClearance*2||Math.min(area.width,area.length)<vehicle.width+extraClearance*2){
+        issues.push(`${area.name} is smaller than the pickup envelope with the modeled clearance buffer.`)
+      }
+    }
+  }
   if(park<turnEnd+vehicle.length/2)issues.push('Loading bay is too close to the end of the turn for a straight approach.')
   return {vehicle,pose,rows,problem,stop,issues}
 }
